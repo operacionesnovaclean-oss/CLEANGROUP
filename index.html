@@ -2948,7 +2948,15 @@ function buildPanels(){
     <div class="card"><div class="card-title">📍 Dónde está cada equipo</div><div class="tw"><table>
       <thead><tr><th>Equipo</th><th>Tipo</th><th>Ubicación actual</th><th>Con quién</th><th>Último movimiento</th><th></th></tr></thead>
       <tbody id="maq-ubic-body"></tbody></table></div></div>
-    <div class="card"><div class="card-title">🔄 Historial de movimientos</div><div class="tw"><table>
+    <div class="card">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;margin-bottom:12px">
+        <div class="card-title" style="margin:0">🔄 Trazabilidad: historial de movimientos</div>
+        <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+          <div class="fi"><label>Filtrar por equipo</label><input id="maq-mv-q" placeholder="Código (ej: SOP-01)" oninput="maqRenderMovs()"></div>
+          <button class="btn btn-s btn-sm" onclick="maqExcelMovs()">↓ Excel</button>
+        </div>
+      </div>
+      <div class="tw"><table>
       <thead><tr><th>Fecha</th><th>Equipo</th><th>Movimiento</th><th>Punto</th><th>Destino</th><th>Quién</th><th>Horas</th><th>Observaciones</th></tr></thead>
       <tbody id="maq-movs-body"></tbody></table></div></div>
   </div>
@@ -11848,23 +11856,45 @@ function maqRenderUbic(){
       +'<td>'+(e.cliente?'<span class="maq-chip o">'+maqEsc(e.cliente)+'</span>':'<span class="maq-chip p">FUERA DE PUNTO</span>')+'</td>'
       +'<td>'+maqEsc(e.operativo||'—')+'</td>'
       +'<td style="font-size:12px">'+maqEsc(e.ubicacion_nota||'')+(e.ultimo_mov?'<div style="font-size:10px;color:var(--muted)">'+maqFecha(e.ultimo_mov)+'</div>':'')+'</td>'
-      +'<td><button class="btn btn-s btn-sm" data-c="'+maqEsc(e.codigo)+'" onclick="maqMoverCod(this.dataset.c)">📍 Mover</button></td></tr>';
+      +'<td style="white-space:nowrap"><button class="btn btn-s btn-sm" data-c="'+maqEsc(e.codigo)+'" onclick="maqMoverCod(this.dataset.c)">📍 Mover</button> <button class="btn btn-s btn-sm" title="Ver historial de este equipo" data-c="'+maqEsc(e.codigo)+'" onclick="maqVerTraza(this.dataset.c)">🧾</button></td></tr>';
   }).join('');
 }
 async function maqCargarMovs(){
   var tb=document.getElementById('maq-movs-body'); if(!tb) return;
   try{
-    var r=await _sb.from('maq_movimientos').select('*').order('fecha_iso',{ascending:false}).limit(200); if(r.error) throw r.error;
-    MAQ.movs=r.data||[];
-    tb.innerHTML=MAQ.movs.length?MAQ.movs.map(function(m){
-      return '<tr><td style="font-size:11px">'+maqFecha(m.fecha_iso)+'</td><td><b>'+maqEsc(m.codigo)+'</b></td>'
-        +'<td><span class="maq-chip '+(m.tipo==='Ingreso'?'o':'p')+'">'+(m.tipo==='Ingreso'?'📥 INGRESO':'📤 SALIDA')+'</span></td>'
-        +'<td>'+maqEsc(m.punto||'—')+'</td><td>'+maqEsc(m.destino||'—')+'</td><td>'+maqEsc(m.operativo||'')+'</td>'
-        +'<td>'+(m.horas==null?'—':maqFmt(m.horas)+' h')+'</td><td style="font-size:12px">'+maqEsc(m.observaciones||'')+'</td></tr>';
-    }).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">Aún no hay movimientos registrados</td></tr>';
+    var r=await _sb.from('maq_movimientos').select('*').order('fecha_iso',{ascending:false}).limit(1000); if(r.error) throw r.error;
+    MAQ.movs=r.data||[]; maqRenderMovs();
   }catch(e){
     tb.innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--amber);padding:24px">'+(maqFaltanTablas(e)?'Ejecuta el SQL actualizado para activar el historial de movimientos.':maqEsc(e.message||e))+'</td></tr>';
   }
+}
+function maqMovsFiltrados(){
+  var q=(document.getElementById('maq-mv-q').value||'').trim().toLowerCase();
+  return (MAQ.movs||[]).filter(function(m){ return !q || String(m.codigo||'').toLowerCase().indexOf(q)>=0; });
+}
+function maqRenderMovs(){
+  var tb=document.getElementById('maq-movs-body'); if(!tb) return;
+  var l=maqMovsFiltrados();
+  tb.innerHTML=l.length?l.slice(0,300).map(function(m){
+    return '<tr><td style="font-size:11px">'+maqFecha(m.fecha_iso)+'</td><td><b>'+maqEsc(m.codigo)+'</b></td>'
+      +'<td><span class="maq-chip '+(m.tipo==='Ingreso'?'o':'p')+'">'+(m.tipo==='Ingreso'?'📥 INGRESO':'📤 SALIDA')+'</span></td>'
+      +'<td>'+maqEsc(m.punto||'—')+'</td><td>'+maqEsc(m.destino||'—')+'</td><td>'+maqEsc(m.operativo||'')+'</td>'
+      +'<td>'+(m.horas==null?'—':maqFmt(m.horas)+' h')+'</td><td style="font-size:12px">'+maqEsc(m.observaciones||'')+'</td></tr>';
+  }).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">'+((MAQ.movs||[]).length?'Sin movimientos para ese equipo':'Aún no hay movimientos registrados')+'</td></tr>';
+}
+function maqVerTraza(cod){
+  document.getElementById('maq-mv-q').value=cod; maqRenderMovs();
+  var el=document.getElementById('maq-movs-body'); if(el&&el.scrollIntoView) el.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function maqExcelMovs(){
+  if(typeof XLSX==='undefined'){ toast('Cargando Excel...',true); return; }
+  var l=maqMovsFiltrados(); if(!l.length){ toast('Sin movimientos para exportar',true); return; }
+  var rows=[['TRAZABILIDAD DE MAQUINARIA — INGRESOS Y SALIDAS'],['Exportado: '+new Date().toLocaleDateString('es-EC')],[],['Fecha','Equipo','Movimiento','Punto','Destino','Registrado por','Horas','Observaciones']];
+  l.forEach(function(m){ rows.push([m.fecha_iso?new Date(m.fecha_iso).toLocaleString('es-EC'):'',m.codigo,m.tipo,m.punto||'',m.destino||'',m.operativo||'',m.horas==null?'':m.horas,m.observaciones||'']); });
+  var wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols']=[{wch:20},{wch:10},{wch:11},{wch:24},{wch:24},{wch:20},{wch:9},{wch:36}];
+  XLSX.utils.book_append_sheet(wb,ws,'Movimientos');
+  XLSX.writeFile(wb,'Trazabilidad_Maquinaria_'+new Date().toISOString().split('T')[0]+'.xlsx'); toast('✓ Excel descargado');
 }
 async function maqMoverCod(cod){
   var e=MAQ.equipos.filter(function(x){return x.codigo===cod;})[0]; if(!e) return;
