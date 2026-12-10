@@ -267,6 +267,52 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
         </div>
         <div class="mod-arrow" id="insp-card-arrow">🔒</div>
       </div>
+
+      <div class="mod-card" id="mod-card-maq" onclick="showModule('maq')">
+        <div class="mod-icon teal">🛠️</div>
+        <div class="mod-info">
+          <div class="mod-title">Maquinaria</div>
+          <div class="mod-desc">Reporta las horas de uso de tus máquinas y marca los mantenimientos que realizaste.</div>
+          <div class="mod-steps">
+            <span class="mod-step-tag">⏱️ Horas de uso</span>
+            <span class="mod-step-tag">🔧 Mantenimiento</span>
+          </div>
+          <div id="maq-home-badge" style="display:none;margin-top:8px;font-size:12px;font-weight:700;color:var(--red)"></div>
+        </div>
+        <div class="mod-arrow">›</div>
+      </div>
+    </div>
+
+    <!-- ══ MÓDULO MAQUINARIA ══ -->
+    <div id="mod-maq" style="display:none">
+      <div class="mod-header">
+        <button class="btn-back" onclick="backHome()">‹ Inicio</button>
+        <div class="mod-name">🛠️ Maquinaria</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🧰 Mi máquina</div>
+        <div class="fi" style="margin-bottom:0"><label>Selecciona la máquina</label>
+          <select id="maq-sel" onchange="maqPoSel()"></select></div>
+        <div id="maq-msg" style="font-size:12px;color:var(--muted);margin-top:10px"></div>
+      </div>
+
+      <div id="maq-detalle" style="display:none">
+        <div class="card">
+          <div class="card-title">⏱️ Reportar horas de uso</div>
+          <div id="maq-info" style="font-size:13px;line-height:1.7;margin-bottom:12px"></div>
+          <div class="fi"><label>Horas que marca el horómetro hoy</label>
+            <input id="maq-horas" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Ej: 125.5"></div>
+          <div class="fi"><label>Observaciones (opcional)</label>
+            <input id="maq-obs" type="text" placeholder="Ej: hace ruido, pierde presión..."></div>
+          <button class="btn-save" id="maq-btn-horas" onclick="maqPoEnviarHoras()">📤 Enviar horas</button>
+        </div>
+        <div class="card">
+          <div class="card-title">🔧 Mantenimientos de esta máquina</div>
+          <div id="maq-tareas"></div>
+          <p style="font-size:11px;color:var(--muted);margin-top:10px">Reporta primero las horas de hoy y luego marca lo que ya realizaste, así el contador se reinicia con el dato correcto.</p>
+        </div>
+      </div>
     </div>
 
     <!-- ══ MÓDULO 1: REQUISICIONES ══ -->
@@ -2121,6 +2167,159 @@ async function toggleModuloFundas(checkbox){
     toast('Error al guardar: '+e.message, true);
   }
 }
+
+</script>
+<script>
+// ═══════════════════════════════════════════════════
+// MÓDULO MAQUINARIA — PORTAL DE CAMPO
+// ═══════════════════════════════════════════════════
+var MAQP = {equipos:[],plan:[],mants:[],sel:null};
+var MAQP_PCT = 0.10;   // igual que el sistema principal
+
+function maqpEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function maqpNum(v){ var n=parseFloat(v); return isNaN(n)?0:n; }
+function maqpFmt(n){ return (Math.round(maqpNum(n)*10)/10).toLocaleString('es-EC'); }
+function maqpNorm(s){ return String(s||'').trim().toUpperCase(); }
+function maqpChip(est){
+  var st=est==='VENCIDO'?'background:rgba(224,82,99,.18);color:#ff8a9a':(est==='PRÓXIMO'?'background:rgba(245,166,35,.18);color:var(--amber)':'background:rgba(0,201,167,.15);color:var(--teal)');
+  return '<span style="display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:700;'+st+'">'+est+'</span>';
+}
+
+function maqpTareas(e){
+  var out=[];
+  MAQP.plan.forEach(function(p){
+    if(p.activo===false || p.tipo!==e.tipo) return;
+    var ult=maqpNum(e.horas_iniciales);
+    MAQP.mants.forEach(function(m){ if(m.codigo===e.codigo && m.tarea===p.tarea){ var h=maqpNum(m.horas_equipo); if(h>ult) ult=h; } });
+    var inter=maqpNum(p.intervalo_horas), prox=ult+inter, rest=prox-maqpNum(e.horas_actuales);
+    out.push({tarea:p.tarea,responsable:p.responsable,intervalo:inter,proximo:prox,restantes:rest,
+      estado: rest<=0?'VENCIDO':(rest<=inter*MAQP_PCT?'PRÓXIMO':'OK')});
+  });
+  var ord={'VENCIDO':0,'PRÓXIMO':1,'OK':2};
+  out.sort(function(a,b){return ord[a.estado]-ord[b.estado]||a.restantes-b.restantes;});
+  return out;
+}
+
+async function maqpCargar(){
+  if(!_sb) throw new Error('Sin conexión');
+  var r=await _sb.from('maq_equipos').select('*').eq('activo',true).order('codigo');
+  if(r.error) throw r.error;
+  var todos=r.data||[];
+  if(isMaster) MAQP.equipos=todos;
+  else {
+    var clis=(currentUser.clientes||[]).map(maqpNorm), nom=maqpNorm(currentUser.nombre);
+    MAQP.equipos=todos.filter(function(e){ return (nom && maqpNorm(e.operativo)===nom) || clis.indexOf(maqpNorm(e.cliente))>=0; });
+  }
+  var p=await _sb.from('maq_plan').select('*'); if(p.error) throw p.error; MAQP.plan=p.data||[];
+  var codes=MAQP.equipos.map(function(e){return e.codigo;});
+  MAQP.mants=[];
+  if(codes.length){ var m=await _sb.from('maq_mantenimientos').select('*').in('codigo',codes).order('fecha_iso',{ascending:false}).limit(2000); if(m.error) throw m.error; MAQP.mants=m.data||[]; }
+}
+
+// Aviso en la pantalla de inicio: cuántas tareas (las que le tocan al operativo) están pendientes
+async function maqHomeAlert(){
+  var el=document.getElementById('maq-home-badge'); if(!el) return;
+  try{
+    await maqpCargar();
+    var n=0, v=0;
+    MAQP.equipos.forEach(function(e){ maqpTareas(e).forEach(function(t){ if(t.responsable==='Operario' && t.estado!=='OK'){ n++; if(t.estado==='VENCIDO') v++; } }); });
+    if(n){ el.style.display='block'; el.style.color=v?'var(--red)':'var(--amber)'; el.textContent=(v?'⚠️ ':'🔔 ')+n+' mantenimiento'+(n>1?'s':'')+' por hacer en tus máquinas'; }
+    else el.style.display='none';
+  }catch(e){ el.style.display='none'; }
+}
+
+async function maqPoInit(){
+  var sel=document.getElementById('maq-sel'), msg=document.getElementById('maq-msg');
+  document.getElementById('maq-detalle').style.display='none';
+  msg.textContent='Cargando...';
+  try{ await maqpCargar(); }catch(e){ sel.innerHTML=''; msg.textContent='No se pudo cargar: '+(e.message||e); return; }
+  if(!MAQP.equipos.length){ sel.innerHTML='<option value="">—</option>'; msg.textContent='No tienes máquinas asignadas. Pide a la oficina que te asigne una.'; return; }
+  msg.textContent='';
+  var cur=MAQP.sel;
+  sel.innerHTML='<option value="">— Elige una máquina —</option>'+MAQP.equipos.map(function(e){
+    return '<option value="'+maqpEsc(e.codigo)+'"'+(e.codigo===cur?' selected':'')+'>'+maqpEsc(e.codigo+' · '+e.tipo+(e.cliente?' · '+e.cliente:''))+'</option>';
+  }).join('');
+  if(MAQP.equipos.length===1 && !cur){ sel.value=MAQP.equipos[0].codigo; }
+  maqPoSel();
+}
+
+function maqpActual(){ var c=document.getElementById('maq-sel').value; return MAQP.equipos.filter(function(e){return e.codigo===c;})[0]; }
+
+function maqPoSel(){
+  var e=maqpActual(), det=document.getElementById('maq-detalle');
+  if(!e){ det.style.display='none'; MAQP.sel=null; return; }
+  MAQP.sel=e.codigo; det.style.display='block';
+  var dias=e.fecha_lectura?Math.floor((Date.now()-new Date(e.fecha_lectura).getTime())/86400000):null;
+  document.getElementById('maq-info').innerHTML=
+    '<b>'+maqpEsc(e.codigo)+'</b> · '+maqpEsc(e.tipo)+(e.marca_modelo?' · '+maqpEsc(e.marca_modelo):'')
+    +'<br>📍 '+maqpEsc(e.cliente||'—')
+    +'<br>Última lectura: <b>'+maqpFmt(e.horas_actuales)+' h</b>'+(e.fecha_lectura?' <span style="color:var(--muted)">('+new Date(e.fecha_lectura).toLocaleDateString('es-EC')+')</span>':'')
+    +(dias!==null&&dias>=7?'<br><span style="color:var(--amber)">⚠️ Hace '+dias+' días que no se reportan horas de esta máquina.</span>':'');
+  document.getElementById('maq-horas').value='';
+  document.getElementById('maq-obs').value='';
+  maqPoRenderTareas(e);
+}
+
+function maqPoRenderTareas(e){
+  var ts=maqpTareas(e), box=document.getElementById('maq-tareas');
+  if(!ts.length){ box.innerHTML='<p style="color:var(--muted);font-size:13px">Esta máquina no tiene tareas de mantenimiento definidas.</p>'; return; }
+  box.innerHTML=ts.map(function(t){
+    var accion='';
+    if(t.estado!=='OK'){
+      if(t.responsable==='Operario') accion='<button class="btn-hist btn-edit" style="margin-top:8px" onclick="maqPoHecho(\''+encodeURIComponent(t.tarea)+'\')">✔ Ya lo hice</button>';
+      else accion='<div style="margin-top:6px;font-size:11px;color:var(--muted)">🔔 Lo gestiona '+(t.responsable==='Interno'?'la oficina':'un técnico externo')+'. Ya fue notificado.</div>';
+    }
+    return '<div style="padding:11px 0;border-bottom:1px solid var(--border)">'
+      +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="font-size:13px;font-weight:600">'+maqpEsc(t.tarea)+'</div>'+maqpChip(t.estado)+'</div>'
+      +'<div style="font-size:11px;color:var(--muted);margin-top:3px">Cada '+maqpFmt(t.intervalo)+' h · toca a las '+maqpFmt(t.proximo)+' h · '
+      +(t.restantes<=0?'<span style="color:var(--red)">pasado por '+maqpFmt(-t.restantes)+' h</span>':'faltan '+maqpFmt(t.restantes)+' h')+' · lo hace: '+maqpEsc(t.responsable)+'</div>'
+      +accion+'</div>';
+  }).join('');
+}
+
+async function maqPoEnviarHoras(){
+  var e=maqpActual(); if(!e){ toast('Selecciona una máquina',true); return; }
+  var h=parseFloat(String(document.getElementById('maq-horas').value).replace(',','.'));
+  if(isNaN(h)||h<0){ toast('Ingresa las horas que marca el horómetro',true); return; }
+  var prev=maqpNum(e.horas_actuales);
+  if(h<prev){ toast('Las horas no pueden ser menores a la última lectura ('+maqpFmt(prev)+' h)',true); return; }
+  if(h-prev>100 && !confirm('Subió '+maqpFmt(h-prev)+' horas desde la última lectura. ¿Es correcto?')) return;
+  var btn=document.getElementById('maq-btn-horas'); btn.disabled=true; btn.textContent='⏳ Enviando...';
+  try{
+    var u=await _sb.from('maq_equipos').update({horas_actuales:h,fecha_lectura:new Date().toISOString()}).eq('id',e.id); if(u.error) throw u.error;
+    await _sb.from('maq_lecturas').insert({codigo:e.codigo,operativo:window._poUser||'',horas:h,observaciones:document.getElementById('maq-obs').value.trim()});
+    toast('✅ Horas enviadas');
+    await maqpCargar(); maqPoSel(); maqHomeAlert();
+  }catch(err){ toast('Error: '+(err.message||err),true); }
+  finally{ btn.disabled=false; btn.textContent='📤 Enviar horas'; }
+}
+
+async function maqPoHecho(tareaEnc){
+  var tarea=decodeURIComponent(tareaEnc), e=maqpActual(); if(!e) return;
+  if(!confirm('¿Confirmas que realizaste "'+tarea+'" en la máquina '+e.codigo+'?')) return;
+  try{
+    var r=await _sb.from('maq_mantenimientos').insert({codigo:e.codigo,tarea:tarea,horas_equipo:maqpNum(e.horas_actuales),hecho_por:window._poUser||'',rol:'Operario',costo:0,notas:'Registrado desde el portal de campo'});
+    if(r.error) throw r.error;
+    toast('✅ Mantenimiento registrado');
+    await maqpCargar(); maqPoSel(); maqHomeAlert();
+  }catch(err){ toast('Error: '+(err.message||err),true); }
+}
+
+// ── Integración con el portal existente (sin tocar sus funciones originales) ──
+(function(){
+  var _sm=showModule;
+  showModule=function(mod){
+    _sm(mod);
+    var el=document.getElementById('mod-maq'); if(el) el.style.display = mod==='maq'?'block':'none';
+    if(mod==='maq') maqPoInit();
+  };
+  var _bh=backHome;
+  backHome=function(){
+    _bh();
+    var el=document.getElementById('mod-maq'); if(el) el.style.display='none';
+    if(typeof maqHomeAlert==='function' && currentUser) maqHomeAlert();
+  };
+})();
 
 </script>
 </html>
