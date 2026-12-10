@@ -313,6 +313,22 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
         </div>
       </div>
 
+      <div class="card" id="maq-out-card">
+        <div class="card-title">📤 Sacar una máquina de mi punto</div>
+        <button class="btn-add-item" id="maq-o-toggle" onclick="maqPoToggleOut()" style="margin-top:0">📤 Una máquina sale de mi punto</button>
+        <div id="maq-o-form" style="display:none;margin-top:12px">
+          <div class="fi"><label>Máquina que sale</label><select id="maq-o-eq"></select></div>
+          <div class="fi"><label>¿A dónde va?</label>
+            <select id="maq-o-dest" onchange="maqPoDestChg2()"><option>Bodega / oficina</option><option>Taller / mantenimiento</option><option value="__otro__">Otro punto…</option></select>
+            <input id="maq-o-dest-o" type="text" placeholder="Nombre del punto" style="display:none;margin-top:6px"></div>
+          <div class="fi"><label>Horas que marca el horómetro (opcional)</label>
+            <input id="maq-o-horas" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Ej: 125.5"></div>
+          <div class="fi"><label>Observaciones (opcional)</label>
+            <input id="maq-o-obs" type="text" placeholder="Estado en que sale la máquina"></div>
+          <button class="btn-save" id="maq-o-btn" onclick="maqPoSalidaTop()">📤 Confirmar salida</button>
+        </div>
+      </div>
+
       <div class="card" id="maq-add-card">
         <div class="card-title">➕ Agregar una máquina de mi punto</div>
         <button class="btn-add-item" id="maq-add-toggle" onclick="maqPoToggleAdd()" style="margin-top:0">➕ Registrar máquina nueva</button>
@@ -358,6 +374,10 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
               <input id="maq-s-obs" type="text" placeholder="Estado en que sale la máquina"></div>
             <button class="btn-save" id="maq-s-btn" onclick="maqPoSalida()">📤 Confirmar salida</button>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-title">🧾 Trazabilidad de esta máquina</div>
+          <div id="maq-tr-list" style="font-size:12px"></div>
         </div>
         <div class="card">
           <div class="card-title">🔧 Mantenimientos de esta máquina</div>
@@ -2293,7 +2313,7 @@ async function maqPoInit(){
   document.getElementById('maq-detalle').style.display='none';
   msg.textContent='Cargando...';
   try{ await maqpCargar(); }catch(e){ sel.innerHTML=''; msg.textContent='No se pudo cargar: '+(e.message||e); return; }
-  maqPoAddInit(); maqPoIngInit(); maqPoBuscar();
+  maqPoAddInit(); maqPoIngInit(); maqPoOutInit(); maqPoBuscar();
   if(!MAQP.equipos.length){ sel.innerHTML='<option value="">—</option>'; msg.textContent='Aún no tienes máquinas registradas. Usa «Registrar máquina nueva» para agregar las de tu punto.'; return; }
   msg.textContent='';
   var cur=MAQP.sel;
@@ -2320,6 +2340,7 @@ function maqPoSel(){
   document.getElementById('maq-obs').value='';
   maqPoRenderTareas(e);
   maqPoUbInfo(e);
+  maqPoTraza(e.codigo);
 }
 
 function maqPoRenderTareas(e){
@@ -2436,6 +2457,61 @@ async function maqPoGuardarNueva(){
     MAQP.sel=codigo; await maqPoInit(); maqHomeAlert();
   }catch(err){ toast('Error: '+(err.message||err),true); }
   finally{ btn.disabled=false; btn.textContent='💾 Guardar máquina'; }
+}
+
+// ── Salida desde su propia tarjeta + trazabilidad ──────────────────
+function maqPoOutInit(){
+  var sel=document.getElementById('maq-o-eq'); if(!sel) return;
+  var mias={}; MAQP.equipos.forEach(function(e){ mias[e.codigo]=1; });
+  var g1=[], g2=[];
+  MAQP.todos.forEach(function(e){ if(!e.cliente) return; (mias[e.codigo]?g1:g2).push(e); });
+  function opt(e){ return '<option value="'+maqpEsc(e.codigo)+'">'+maqpEsc(e.codigo+' · '+e.tipo+' · en '+e.cliente)+'</option>'; }
+  var cur=sel.value;
+  sel.innerHTML='<option value="">— Elige la máquina —</option>'
+    +(g1.length?'<optgroup label="En mis puntos o a mi cargo">'+g1.map(opt).join('')+'</optgroup>':'')
+    +(g2.length?'<optgroup label="Registradas en otros puntos">'+g2.map(opt).join('')+'</optgroup>':'');
+  if(cur) sel.value=cur;
+}
+function maqPoToggleOut(){ var f=document.getElementById('maq-o-form'); f.style.display=f.style.display==='none'?'block':'none'; }
+function maqPoDestChg2(){ document.getElementById('maq-o-dest-o').style.display=document.getElementById('maq-o-dest').value==='__otro__'?'block':'none'; }
+async function maqPoSalidaTop(){
+  var cod=document.getElementById('maq-o-eq').value;
+  var e=MAQP.todos.filter(function(x){return x.codigo===cod;})[0];
+  if(!e){ toast('Elige la máquina que sale',true); return; }
+  if(!e.cliente){ toast('Esa máquina ya figura fuera de punto',true); return; }
+  var d=document.getElementById('maq-o-dest').value;
+  if(d==='__otro__'){ d=document.getElementById('maq-o-dest-o').value.trim(); if(!d){ toast('Escribe a qué punto va',true); return; } }
+  var mia=MAQP.equipos.some(function(x){return x.codigo===cod;});
+  var msg=mia?'¿Confirmas que '+e.codigo+' sale de '+e.cliente+' hacia '+d+'?'
+             :'Esta máquina figura en "'+e.cliente+'" y no está a tu cargo. ¿Confirmas que sale de ahí hacia '+d+'?';
+  if(!confirm(msg)) return;
+  var btn=document.getElementById('maq-o-btn'); btn.disabled=true; btn.textContent='⏳ Guardando...';
+  try{
+    await maqpMover(e,'Salida','',d,document.getElementById('maq-o-horas').value,document.getElementById('maq-o-obs').value.trim());
+    toast('✅ Salida registrada: '+e.codigo+' → '+d);
+    document.getElementById('maq-o-eq').value=''; document.getElementById('maq-o-horas').value=''; document.getElementById('maq-o-obs').value='';
+    document.getElementById('maq-o-dest').value='Bodega / oficina'; document.getElementById('maq-o-dest-o').value=''; maqPoDestChg2();
+    document.getElementById('maq-o-form').style.display='none';
+    await maqPoInit(); maqHomeAlert();
+  }catch(err){ toast('Error: '+(err.message||err),true); }
+  finally{ btn.disabled=false; btn.textContent='📤 Confirmar salida'; }
+}
+async function maqPoTraza(codigo){
+  var box=document.getElementById('maq-tr-list'); if(!box) return;
+  box.innerHTML='<span style="color:var(--muted)">Cargando…</span>';
+  try{
+    var r=await _sb.from('maq_movimientos').select('*').eq('codigo',codigo).order('fecha_iso',{ascending:false}).limit(30);
+    if(r.error) throw r.error;
+    if(MAQP.sel!==codigo) return;   // cambió de máquina mientras cargaba
+    var l=r.data||[];
+    box.innerHTML=l.length?l.map(function(m){
+      var ing=m.tipo==='Ingreso', d=new Date(m.fecha_iso);
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--border)">'
+        +'<b style="color:'+(ing?'var(--teal)':'var(--amber)')+'">'+(ing?'📥 Ingreso':'📤 Salida')+'</b> · '+(isNaN(d)?'':d.toLocaleDateString('es-EC')+' '+d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'}))
+        +'<div>'+(ing?'A: '+maqpEsc(m.punto||'—'):'De: '+maqpEsc(m.punto||'—')+' → '+maqpEsc(m.destino||'—'))+'</div>'
+        +'<div style="color:var(--muted)">👤 '+maqpEsc(m.operativo||'—')+(m.horas==null?'':' · '+maqpFmt(m.horas)+' h')+(m.observaciones?' · '+maqpEsc(m.observaciones):'')+'</div></div>';
+    }).join(''):'<span style="color:var(--muted)">Aún no tiene movimientos registrados.</span>';
+  }catch(e){ box.innerHTML='<span style="color:var(--muted)">No se pudo cargar el historial.</span>'; }
 }
 
 // ── Ingreso / salida de máquinas ───────────────────────────────────
