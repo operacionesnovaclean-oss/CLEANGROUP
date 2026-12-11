@@ -331,11 +331,15 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
 
       <div class="card" id="maq-add-card">
         <div class="card-title">➕ Agregar una máquina de mi punto</div>
-        <button class="btn-add-item" id="maq-add-toggle" onclick="maqPoToggleAdd()" style="margin-top:0">➕ Registrar máquina nueva</button>
+        <div id="maq-add-count" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+        <button class="btn-add-item" id="maq-add-toggle" onclick="maqPoToggleAdd()" style="margin-top:0">➕ Registrar máquina (nueva o que ya tengo en mi punto)</button>
         <div id="maq-add-form" style="display:none;margin-top:12px">
           <div class="fi"><label>Tipo de máquina</label>
             <select id="maq-n-tipo" onchange="maqPoTipoChg()"></select>
-            <input id="maq-n-tipo-o" type="text" placeholder="Escribe el tipo (ej: Motosierra)" style="display:none;margin-top:6px"></div>
+            <input id="maq-n-tipo-o" type="text" placeholder="Escribe el tipo (ej: Motosierra)" oninput="maqPoCodPrev()" style="display:none;margin-top:6px"></div>
+          <div class="fi"><label>Número que tiene la máquina</label>
+            <input id="maq-n-num" type="text" inputmode="numeric" maxlength="4" placeholder="Ej: 21" oninput="maqPoCodPrev()">
+            <div id="maq-n-prev" style="font-size:12px;margin-top:6px;min-height:16px"></div></div>
           <div class="fi"><label>Punto / cliente donde está</label>
             <select id="maq-n-cli"></select>
             <input id="maq-n-cli-t" type="text" placeholder="Nombre del punto o cliente" style="display:none"></div>
@@ -345,8 +349,8 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
             <input id="maq-n-mod" type="text" placeholder="Ej: Karcher HD 5/11"></div>
           <div class="fi"><label>Horas que marca el horómetro hoy</label>
             <input id="maq-n-horas" type="number" inputmode="decimal" min="0" step="0.1" value="0" placeholder="0"></div>
-          <p style="font-size:11px;color:var(--muted);margin:-4px 0 12px">Si la máquina no tiene horómetro, deja 0 y reporta después las horas estimadas de uso. El sistema le asigna un código automático y la oficina la revisa.</p>
-          <button class="btn-save" id="maq-n-btn" onclick="maqPoGuardarNueva()">💾 Guardar máquina</button>
+          <p style="font-size:11px;color:var(--muted);margin:-4px 0 12px">Si la máquina no tiene horómetro, deja 0 y reporta después las horas estimadas de uso. La oficina revisará cada máquina que registres.</p>
+          <button class="btn-save" id="maq-n-btn" onclick="maqPoGuardarNueva()">💾 Guardar y seguir con otra</button>
         </div>
       </div>
 
@@ -2389,7 +2393,35 @@ async function maqPoHecho(tareaEnc){
 }
 
 // ── Alta de máquinas por el operativo ──────────────────────────────
-var MAQP_TIPOS_BASE = ['Hidrolavadora','Pulidora','Aspiradora','Sopladora','Fumigadora','Trimmer'];
+// Prefijo del código de cada tipo (el código queda como "PDL 021": prefijo + número de 3 cifras)
+var MAQP_PREFIJOS = {'Pulidora':'PDL','Aspiradora':'ASP','Hidrolavadora':'HDL','Sopladora':'SOP','Tennant':'TNT','Puzzi':'PZI','Barredora':'BRD','Twister':'TWS','Escalera':'ESC','Motoguadaña':'MGD','Tricimoto':'MMT','Fumigadora':'FUM'};
+var MAQP_TIPOS_BASE = Object.keys(MAQP_PREFIJOS);
+function maqpPref(tipo){
+  if(MAQP_PREFIJOS[tipo]) return MAQP_PREFIJOS[tipo];
+  return String(tipo||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,3)||'MQ';
+}
+function maqpCodigo(pref,n){ return pref+' '+String(n).padStart(3,'0'); }
+// Clave para comparar códigos sin importar espacios, guiones o ceros: "PDL 021" = "PDL-21" = "pdl021"
+function maqpKey(c){
+  var s=String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,''), m=/^([A-Z]+?)0*(\d+)$/.exec(s);
+  return m?m[1]+'#'+parseInt(m[2],10):s;
+}
+function maqPoTipoSel(){
+  var t=document.getElementById('maq-n-tipo').value;
+  if(t==='__otro__'){ t=document.getElementById('maq-n-tipo-o').value.trim().replace(/\s+/g,' '); t=t?t.charAt(0).toUpperCase()+t.slice(1):''; }
+  return t;
+}
+function maqPoCodPrev(){
+  var box=document.getElementById('maq-n-prev'); if(!box) return;
+  var tipo=maqPoTipoSel(), raw=document.getElementById('maq-n-num').value.trim();
+  if(!tipo){ box.innerHTML=''; return; }
+  var pref=maqpPref(tipo);
+  if(!raw){ box.innerHTML='<span style="color:var(--muted)">Sin número: se le asignará el siguiente disponible de '+maqpEsc(pref)+'.</span>'; return; }
+  if(/\D/.test(raw)){ box.innerHTML='<span style="color:var(--red)">Escribe solo el número (ej: 21).</span>'; return; }
+  var n=parseInt(raw,10), cod=maqpCodigo(pref,n), k=maqpKey(cod);
+  var ya=MAQP.todos.filter(function(e){return maqpKey(e.codigo)===k;})[0];
+  box.innerHTML='Código: <b>'+maqpEsc(cod)+'</b>'+(ya?' <span style="color:var(--red)">⚠️ ya existe'+(ya.cliente?' (en '+maqpEsc(ya.cliente)+')':'')+'. Si la recibiste, usa «Recibir una máquina en mi punto».</span>':'');
+}
 
 function maqPoTipos(){
   var t=MAQP_TIPOS_BASE.slice();
@@ -2411,24 +2443,40 @@ function maqPoAddInit(){
     sc.style.display='block'; tc.style.display='none';
   } else { sc.style.display='none'; tc.style.display='block'; }
   if(!MAQP.equipos.length) document.getElementById('maq-add-form').style.display='block';
+  var cnt=document.getElementById('maq-add-count');
+  if(cnt){
+    var por={}; MAQP.equipos.forEach(function(e){ por[e.tipo]=(por[e.tipo]||0)+1; });
+    var ks=Object.keys(por).sort();
+    cnt.innerHTML=MAQP.equipos.length?'📦 En tu inventario: <b>'+MAQP.equipos.length+'</b> máquina'+(MAQP.equipos.length>1?'s':'')+' ('+ks.map(function(k){return por[k]+' '+maqpEsc(k.toLowerCase());}).join(', ')+')':'📦 Aún no has registrado máquinas. Empieza por las que ya tienes en tu punto.';
+  }
+  maqPoCodPrev();
 }
 function maqPoToggleAdd(){
   var f=document.getElementById('maq-add-form'); f.style.display = f.style.display==='none'?'block':'none';
 }
 function maqPoTipoChg(){
   document.getElementById('maq-n-tipo-o').style.display = document.getElementById('maq-n-tipo').value==='__otro__'?'block':'none';
+  maqPoCodPrev();
 }
-async function maqPoGenCodigo(tipo){
-  var pref=String(tipo||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,3)||'MQ';
-  var r=await _sb.from('maq_equipos').select('codigo'); if(r.error) throw r.error;
-  var max=0, re=new RegExp('^'+pref+'-(\\d+)$');
-  (r.data||[]).forEach(function(x){ var m=re.exec(x.codigo||''); if(m) max=Math.max(max,parseInt(m[1],10)); });
-  return pref+'-'+String(max+1).padStart(2,'0');
+// Devuelve el código a usar. Con número escrito por el operativo: "PDL 021". Sin número: el siguiente libre del prefijo.
+async function maqPoResolverCodigo(tipo,numRaw){
+  var pref=maqpPref(tipo);
+  var r=await _sb.from('maq_equipos').select('codigo,cliente'); if(r.error) throw r.error;
+  var lista=r.data||[], max=0;
+  lista.forEach(function(x){ var m=/^([A-Z]+)#(\d+)$/.exec(maqpKey(x.codigo)); if(m && m[1]===pref) max=Math.max(max,parseInt(m[2],10)); });
+  if(numRaw){
+    var cod=maqpCodigo(pref,parseInt(numRaw,10)), k=maqpKey(cod);
+    var ya=lista.filter(function(x){return maqpKey(x.codigo)===k;})[0];
+    if(ya) throw new Error('Ya existe '+ya.codigo+(ya.cliente?' (en '+ya.cliente+')':'')+'. Si la recibiste, usa «Recibir una máquina en mi punto».');
+    return {codigo:cod,auto:false};
+  }
+  return {codigo:maqpCodigo(pref,max+1),auto:true};
 }
 async function maqPoGuardarNueva(){
-  var tipo=document.getElementById('maq-n-tipo').value;
-  if(tipo==='__otro__'){ tipo=document.getElementById('maq-n-tipo-o').value.trim().replace(/\s+/g,' '); tipo=tipo?tipo.charAt(0).toUpperCase()+tipo.slice(1):''; }
+  var tipo=maqPoTipoSel();
   if(!tipo){ toast('Elige o escribe el tipo de máquina',true); return; }
+  var numRaw=document.getElementById('maq-n-num').value.trim();
+  if(numRaw && (/\D/.test(numRaw) || parseInt(numRaw,10)<1)){ toast('El número debe ser solo dígitos, mayor a 0 (ej: 21)',true); return; }
   var scli=document.getElementById('maq-n-cli'), cli = scli.style.display!=='none' ? scli.value : document.getElementById('maq-n-cli-t').value.trim();
   if(!cli){ toast('Indica en qué punto está la máquina',true); return; }
   var h=parseFloat(String(document.getElementById('maq-n-horas').value).replace(',','.'));
@@ -2437,7 +2485,7 @@ async function maqPoGuardarNueva(){
   try{
     var quien=isMaster?'':(window._poUser||''), codigo=null, r=null;
     for(var i=0;i<3;i++){
-      codigo=await maqPoGenCodigo(tipo);
+      var rc=await maqPoResolverCodigo(tipo,numRaw); codigo=rc.codigo;
       var payload={codigo:codigo,tipo:tipo,marca_modelo:document.getElementById('maq-n-mod').value.trim(),cliente:cli,operativo:quien,
         horas_iniciales:h,horas_actuales:h,fecha_lectura:new Date().toISOString(),activo:true,
         creado_por:isMaster?'ADMINISTRADOR':(window._poUser||''),revisado:!!isMaster,modalidad:document.getElementById('maq-n-mod2').value};
@@ -2448,15 +2496,18 @@ async function maqPoGuardarNueva(){
       }
       if(!r.error) break;
       if(!/duplicate|unique/i.test(r.error.message||'')) throw r.error;
+      if(!rc.auto) throw new Error('Ya existe una máquina con el código '+codigo);   // número escrito a mano: no se cambia solo
     }
     if(r.error) throw r.error;
-    toast('✅ Máquina '+codigo+' registrada. La oficina la revisará.');
-    document.getElementById('maq-n-tipo').value=''; document.getElementById('maq-n-tipo-o').value=''; maqPoTipoChg();
-    document.getElementById('maq-n-mod').value=''; document.getElementById('maq-n-horas').value='0';
-    document.getElementById('maq-add-form').style.display='none';
+    toast('✅ '+codigo+' registrada. Puedes seguir con la siguiente.');
+    // El formulario queda abierto para cargar varias seguidas: se conservan tipo, punto y modalidad
+    document.getElementById('maq-n-num').value=''; document.getElementById('maq-n-mod').value=''; document.getElementById('maq-n-horas').value='0';
     MAQP.sel=codigo; await maqPoInit(); maqHomeAlert();
+    var st=document.getElementById('maq-n-tipo');
+    if([].some.call(st.options,function(o){return o.value===tipo;})){ st.value=tipo; document.getElementById('maq-n-tipo-o').value=''; }
+    maqPoTipoChg();
   }catch(err){ toast('Error: '+(err.message||err),true); }
-  finally{ btn.disabled=false; btn.textContent='💾 Guardar máquina'; }
+  finally{ btn.disabled=false; btn.textContent='💾 Guardar y seguir con otra'; }
 }
 
 // ── Salida desde su propia tarjeta + trazabilidad ──────────────────
