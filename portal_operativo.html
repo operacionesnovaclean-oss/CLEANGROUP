@@ -343,13 +343,9 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
           <div class="fi"><label>Punto / cliente donde está</label>
             <select id="maq-n-cli"></select>
             <input id="maq-n-cli-t" type="text" placeholder="Nombre del punto o cliente" style="display:none"></div>
-          <div class="fi"><label>¿Esta máquina es fija o va a varios puntos?</label>
-            <select id="maq-n-mod2"><option value="Fija">📌 Fija: se queda en mi punto / conmigo</option><option value="Móvil">🔄 Móvil: va a varios puntos</option></select></div>
           <div class="fi"><label>Marca / modelo / serie (opcional)</label>
             <input id="maq-n-mod" type="text" placeholder="Ej: Karcher HD 5/11"></div>
-          <div class="fi"><label>Horas que marca el horómetro hoy</label>
-            <input id="maq-n-horas" type="number" inputmode="decimal" min="0" step="0.1" value="0" placeholder="0"></div>
-          <p style="font-size:11px;color:var(--muted);margin:-4px 0 12px">Si la máquina no tiene horómetro, deja 0 y reporta después las horas estimadas de uso. La oficina revisará cada máquina que registres.</p>
+          <p style="font-size:11px;color:var(--muted);margin:-4px 0 12px">Aquí solo registras la máquina para el inventario. Las horas de uso las reportas después, y la oficina revisa cada máquina y define si es fija o móvil.</p>
           <button class="btn-save" id="maq-n-btn" onclick="maqPoGuardarNueva()">💾 Guardar y seguir con otra</button>
         </div>
       </div>
@@ -2479,8 +2475,7 @@ async function maqPoGuardarNueva(){
   if(numRaw && (/\D/.test(numRaw) || parseInt(numRaw,10)<1)){ toast('El número debe ser solo dígitos, mayor a 0 (ej: 21)',true); return; }
   var scli=document.getElementById('maq-n-cli'), cli = scli.style.display!=='none' ? scli.value : document.getElementById('maq-n-cli-t').value.trim();
   if(!cli){ toast('Indica en qué punto está la máquina',true); return; }
-  var h=parseFloat(String(document.getElementById('maq-n-horas').value).replace(',','.'));
-  if(isNaN(h)||h<0){ toast('Ingresa las horas del horómetro (0 si no tiene)',true); return; }
+  var h=0;   // alta solo para inventario: las horas de uso se reportan después
   var btn=document.getElementById('maq-n-btn'); btn.disabled=true; btn.textContent='⏳ Guardando...';
   try{
     var quien=isMaster?'':(window._poUser||''), codigo=null, r=null;
@@ -2488,7 +2483,7 @@ async function maqPoGuardarNueva(){
       var rc=await maqPoResolverCodigo(tipo,numRaw); codigo=rc.codigo;
       var payload={codigo:codigo,tipo:tipo,marca_modelo:document.getElementById('maq-n-mod').value.trim(),cliente:cli,operativo:quien,
         horas_iniciales:h,horas_actuales:h,fecha_lectura:new Date().toISOString(),activo:true,
-        creado_por:isMaster?'ADMINISTRADOR':(window._poUser||''),revisado:!!isMaster,modalidad:document.getElementById('maq-n-mod2').value};
+        creado_por:isMaster?'ADMINISTRADOR':(window._poUser||''),revisado:!!isMaster};   // modalidad: la define la oficina (por defecto 'Fija')
       r=await _sb.from('maq_equipos').insert(payload);
       if(r.error && /creado_por|revisado|modalidad/i.test(r.error.message||'')){   // tabla antigua sin las columnas nuevas
         delete payload.creado_por; delete payload.revisado; delete payload.modalidad;
@@ -2501,7 +2496,7 @@ async function maqPoGuardarNueva(){
     if(r.error) throw r.error;
     toast('✅ '+codigo+' registrada. Puedes seguir con la siguiente.');
     // El formulario queda abierto para cargar varias seguidas: se conservan tipo, punto y modalidad
-    document.getElementById('maq-n-num').value=''; document.getElementById('maq-n-mod').value=''; document.getElementById('maq-n-horas').value='0';
+    document.getElementById('maq-n-num').value=''; document.getElementById('maq-n-mod').value='';
     MAQP.sel=codigo; await maqPoInit(); maqHomeAlert();
     var st=document.getElementById('maq-n-tipo');
     if([].some.call(st.options,function(o){return o.value===tipo;})){ st.value=tipo; document.getElementById('maq-n-tipo-o').value=''; }
