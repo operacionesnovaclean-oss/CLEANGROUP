@@ -2915,7 +2915,7 @@ function buildPanels(){
     <div class="card">
       <div class="card-title" id="maq-f-title">➕ Nuevo equipo</div>
       <div class="fg">
-        <div class="fi"><label>Código</label><input id="maq-f-codigo" placeholder="HL-01"></div>
+        <div class="fi"><label>Código</label><input id="maq-f-codigo" placeholder="PDL 021"></div>
         <div class="fi"><label>Tipo</label><select id="maq-f-tipo" onchange="maqTipoNuevo('maq-f-tipo','maq-f-tipo-n')"></select><input id="maq-f-tipo-n" placeholder="Nuevo tipo (ej: Motosierra)" style="display:none;margin-top:6px"></div>
         <div class="fi"><label>Marca / Modelo</label><input id="maq-f-modelo"></div>
         <div class="fi"><label>Cliente / Punto</label><input id="maq-f-cliente" list="maq-cli-list"><datalist id="maq-cli-list"></datalist></div>
@@ -11585,7 +11585,12 @@ var MAQ_PCT = 0.10;                       // aviso "PRÓXIMO" cuando falta menos
 var MAQ_POLL_MS = 120000;                 // revisa alertas cada 2 minutos
 var MAQ_TITLE_BASE = document.title;
 var MAQ_KNOWN = null, MAQ_KNOWN_EQ = null, MAQ_DISMISSED = false;
-var MAQ_TIPOS_BASE = ['Hidrolavadora','Pulidora','Aspiradora','Sopladora','Fumigadora','Trimmer'];
+var MAQ_TIPOS_BASE = ['Pulidora','Aspiradora','Hidrolavadora','Sopladora','Tennant','Puzzi','Barredora','Twister','Escalera','Motoguadaña','Tricimoto','Fumigadora'];
+// Códigos de 3 letras + número: "pdl21" o "PDL-21" quedan como "PDL 021"
+function maqNormCodigo(raw){
+  var s=String(raw||'').trim().toUpperCase(), m=/^([A-Z]{3})[\s\-_.]*0*(\d{1,4})$/.exec(s);
+  return m?m[1]+' '+String(parseInt(m[2],10)).padStart(3,'0'):s;
+}
 
 function maqEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 function maqNum(v){ var n=parseFloat(v); return isNaN(n)?0:n; }
@@ -11809,7 +11814,7 @@ function maqEditarEquipo(i){
   window.scrollTo({top:0,behavior:'smooth'});
 }
 async function maqGuardarEquipo(){
-  var codigo=document.getElementById('maq-f-codigo').value.trim().toUpperCase();
+  var codigo=MAQ.editId?document.getElementById('maq-f-codigo').value.trim().toUpperCase():maqNormCodigo(document.getElementById('maq-f-codigo').value);
   var tipo=maqTipoValor('maq-f-tipo','maq-f-tipo-n');
   if(!codigo||!tipo){ toast('Completa código y tipo',true); return; }
   var hini=maqNum(document.getElementById('maq-f-hini').value), hact=maqNum(document.getElementById('maq-f-hact').value);
