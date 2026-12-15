@@ -707,7 +707,12 @@ function respaldoDescargar(){
 
 function saveDB(){
   const json=JSON.stringify(db);
-  localStorage.setItem('cg_iso_v3',json);
+  window._memJson=json; // copia en memoria: la nube se guarda aunque el navegador no deje escribir la copia local
+  try{ localStorage.setItem('cg_iso_v3',json); window._localFull=false; }
+  catch(e){
+    if(!window._localFull && typeof toast==='function') toast('⚠️ La copia local del navegador está llena. Tus datos se guardan en la nube, pero no cierres la página hasta ver "☁️ Guardado ✓".', true);
+    window._localFull=true;
+  }
   window._savePending=true; // hay cambios que todavía no se confirman guardados en la nube
   setCloudStatus('💾 Local ✓  ☁️ pendiente...','var(--muted)');
   if(!_sb){ setCloudStatus('⚠️ Sin conexión — guardado local','var(--amber)'); return; }
@@ -717,7 +722,7 @@ function saveDB(){
 
 async function _flushToSupabase(){
   if(window._saving){ window._saveQueue=true; return; }
-  const json=localStorage.getItem('cg_iso_v3');
+  const json=window._memJson||localStorage.getItem('cg_iso_v3');
   if(!json) return;
   if(json===window._lastSavedJson){ if(!window._saveQueue) window._savePending=false; setCloudStatus('☁️ En línea','var(--teal)'); return; }
   window._saving=true; window._saveQueue=false;
