@@ -9230,7 +9230,42 @@ function idetEdBarra(){
     <span style="flex:1 1 240px;color:${dirty?'var(--amber)':'var(--muted)'}">${dirty?'⚠️ Cambios sin guardar en las cantidades.':'✏️ Puedes cambiar las cantidades, quitar ítems con ✕ o agregar nuevos.'}${hayOrig&&!dirty?' <span style="color:var(--amber)">· Cantidades modificadas por gerencia</span>':''}</span>
     ${dirty?'<button type="button" class="btn btn-p btn-sm" onclick="idetEdGuardar()">💾 Guardar cantidades</button><button type="button" class="btn btn-s btn-sm" onclick="idetEdDescartar()">Descartar</button>':''}
     ${hayOrig&&!dirty?'<button type="button" class="btn btn-s btn-sm" onclick="idetEdRestaurar()">↩️ Restaurar originales</button>':''}
+    <button type="button" class="btn btn-s btn-sm" onclick="idetImprimirMateriales()" title="Hoja para separar los materiales, sin precios">🖨️ Imprimir lista (sin precios)</button>
   </div>`;
+}
+// ── Hoja imprimible para separar materiales: solo ítem y cantidad, SIN precios ──
+function idetImprimirMateriales(){
+  const r=_idetActual; if(!r) return;
+  const horas=parseInt((document.getElementById('idet-duracion')||{}).value)||24;
+  const c=inspCalcularCosteo(_idetVista(),horas);
+  const E=_cqEsc, mo=c.mo||{};
+  const sec=(tit,lines)=>{
+    const ls=(lines||[]).filter(l=>(parseFloat(l.cant)||0)>0);
+    if(!ls.length) return '';
+    return '<h2>'+tit+' <small>('+ls.length+' ítems)</small></h2><table><thead><tr><th class="ck">✔</th><th>Ítem</th><th class="q">Cant.</th><th class="ob">Observación</th></tr></thead><tbody>'
+      +ls.map(l=>'<tr><td class="ck"><span class="box"></span></td><td>'+E(l.nombre)+'</td><td class="q">'+E(String(l.cant))+'</td><td class="ob"></td></tr>').join('')+'</tbody></table>';
+  };
+  const hoy=new Date().toLocaleDateString('es-EC');
+  const body=sec('🧰 Materiales',c.materialesLines)+sec('🧴 Suministros',c.suministrosLines)+sec('🛠️ Maquinaria y equipos',c.maquinariaLines);
+  const html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Lista de materiales — '+E(r.cliente||'')+'</title><style>'
+   +'body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:18px;font-size:13px}'
+   +'h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 6px;border-bottom:2px solid #111;padding-bottom:3px}h2 small{font-weight:normal;color:#555}'
+   +'.meta{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:12px;color:#333;margin-bottom:6px}'
+   +'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px 8px;text-align:left}th{background:#eee;font-size:12px}'
+   +'.ck{width:34px;text-align:center}.q{width:60px;text-align:center;font-weight:bold;font-size:14px}.ob{width:30%}'
+   +'.box{display:inline-block;width:15px;height:15px;border:1.5px solid #111}'
+   +'tr{break-inside:avoid;page-break-inside:avoid}'
+   +'.firmas{display:flex;gap:40px;margin-top:40px}.firmas div{flex:1;border-top:1px solid #111;padding-top:4px;font-size:12px;text-align:center}'
+   +'.bar{background:#0a2a4a;color:#fff;padding:8px 14px;margin:-18px -18px 14px}.bar button{padding:6px 14px;font-weight:bold;cursor:pointer}'
+   +'@media print{.bar{display:none}body{margin:10mm}}</style></head><body>'
+   +'<div class="bar"><button onclick="window.print()">🖨️ Imprimir</button></div>'
+   +'<h1>Lista para separar materiales</h1>'
+   +'<div class="meta"><span><b>Cliente:</b> '+E(r.cliente||'—')+'</span><span><b>Período:</b> '+E(r.periodo||'—')+'</span><span><b>Lugar:</b> '+E(r.lugar||'—')+'</span><span><b>Operativo:</b> '+E(r.operativo||'—')+'</span><span><b>Servicio:</b> '+horas+' h</span><span><b>Personal:</b> '+(mo.auxiliares_cant||0)+' persona(s) × '+(mo.auxiliares_dias||0)+' día(s)</span><span><b>Fecha:</b> '+hoy+'</span></div>'
+   +(body||'<p>No hay ítems con cantidad.</p>')
+   +'<div class="firmas"><div>Preparado por</div><div>Revisado por</div><div>Recibido por</div></div></body></html>';
+  const w=window.open('','_blank');
+  if(!w){ toast('El navegador bloqueó la ventana. Permite ventanas emergentes para esta página.',true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
 }
 function idetEdSeccion(tipo,titulo,lines,horas,servicio){
   const E=_cqEsc;
