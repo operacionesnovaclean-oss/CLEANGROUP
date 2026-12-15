@@ -8401,9 +8401,26 @@ function fnAdminExcel(){
 </script>
 
 <script>
+/* Compatibilidad: algunas versiones nuevas de supabase-js envían los headers como objeto Headers, y ciertos navegadores/visores
+   (que reenvían fetch con postMessage) no pueden copiarlos: "DataCloneError: Headers object could not be cloned". Se pasan a objeto simple. */
+function _cgFetch(url,opts){
+  try{
+    if(url && typeof url!=='string' && typeof url.url==='string' && typeof url.method==='string'){ // Request -> url + opciones simples
+      var rq=url, h0={}; rq.headers.forEach(function(v,k){h0[k]=v;});
+      return rq.clone().arrayBuffer().then(function(b){ return fetch(rq.url,Object.assign({method:rq.method,headers:h0,body:(rq.method==='GET'||rq.method==='HEAD')?undefined:b,signal:rq.signal},opts||{})); });
+    }
+    if(url && typeof url!=='string') url=String(url);
+    if(opts && opts.headers && typeof opts.headers.forEach==='function' && !Array.isArray(opts.headers)){
+      var o={}; opts.headers.forEach(function(v,k){o[k]=v;});
+      opts=Object.assign({},opts,{headers:o});
+    }
+  }catch(e){}
+  return fetch(url,opts);
+}
 (function initSupabase(){
   if(typeof supabase==='undefined'){ setTimeout(initSupabase,100); return; }
   _sb = supabase.createClient(SB_URL, SB_KEY, {
+    global: { fetch: _cgFetch },
     auth: {
       persistSession: false,
       autoRefreshToken: false,
