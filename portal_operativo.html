@@ -354,6 +354,7 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
         <div class="card">
           <div class="card-title">⏱️ Reportar horas de uso</div>
           <div id="maq-info" style="font-size:13px;line-height:1.7;margin-bottom:12px"></div>
+          <div id="maq-est-info" style="margin-bottom:12px"></div>
           <div class="fi"><label>Horas que marca el horómetro hoy</label>
             <input id="maq-horas" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Ej: 125.5"></div>
           <div class="fi"><label>Observaciones (opcional)</label>
@@ -373,6 +374,15 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
             <div class="fi"><label>Observaciones (opcional)</label>
               <input id="maq-s-obs" type="text" placeholder="Estado en que sale la máquina"></div>
             <button class="btn-save" id="maq-s-btn" onclick="maqPoSalida()">📤 Confirmar salida</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">🚨 ¿La máquina está dañada?</div>
+          <button class="btn-add-item" id="maq-d-toggle" onclick="maqPoToggleDano()">🔧 Reportar daño / fuera de servicio</button>
+          <div id="maq-d-form" style="display:none;margin-top:12px">
+            <div class="fi"><label>Situación</label><select id="maq-d-est"><option value="Dañada">🔧 Dañada (necesita reparación)</option><option value="Fuera de servicio">⏸️ Fuera de servicio (no se puede usar por ahora)</option></select></div>
+            <div class="fi"><label>¿Qué le pasó?</label><input id="maq-d-mot" type="text" placeholder="Ej: no enciende, fuga de aceite, se quemó el motor..."></div>
+            <button class="btn-save" id="maq-d-btn" onclick="maqPoReportarDano()">📨 Avisar a la oficina</button>
           </div>
         </div>
         <div class="card">
@@ -2280,8 +2290,11 @@ function maqpChip(est){
   return '<span style="display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:700;'+st+'">'+est+'</span>';
 }
 
+function maqpEst(e){ var x=e&&e.estado_equipo; return x||'Operativo'; }
+function maqpEstChip(e){ var x=maqpEst(e); if(x==='Operativo') return ''; var ic={'Fuera de servicio':'⏸️','Dañada':'🔧'}[x]||'⛔'; return '<span style="display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(224,82,99,.18);color:#ff8a9a">'+ic+' '+x.toUpperCase()+'</span>'; }
 function maqpTareas(e){
   var out=[];
+  if(maqpEst(e)!=='Operativo') return out;
   MAQP.plan.forEach(function(p){
     if(p.activo===false || p.tipo!==e.tipo) return;
     var ult=maqpNum(e.horas_iniciales);
@@ -2334,7 +2347,7 @@ async function maqPoInit(){
   msg.textContent='';
   var cur=MAQP.sel;
   sel.innerHTML='<option value="">— Elige una máquina —</option>'+MAQP.equipos.map(function(e){
-    return '<option value="'+maqpEsc(e.codigo)+'"'+(e.codigo===cur?' selected':'')+'>'+maqpEsc(e.codigo+' · '+e.tipo+(e.cliente?' · '+e.cliente:''))+'</option>';
+    return '<option value="'+maqpEsc(e.codigo)+'"'+(e.codigo===cur?' selected':'')+'>'+maqpEsc(e.codigo+' · '+e.tipo+(e.cliente?' · '+e.cliente:'')+(maqpEst(e)!=='Operativo'?' · ⛔ '+maqpEst(e):''))+'</option>';
   }).join('');
   if(MAQP.equipos.length===1 && !cur){ sel.value=MAQP.equipos[0].codigo; }
   maqPoSel();
@@ -2342,6 +2355,31 @@ async function maqPoInit(){
 
 function maqpActual(){ var c=document.getElementById('maq-sel').value; return MAQP.equipos.filter(function(e){return e.codigo===c;})[0]; }
 
+function maqPoEstadoInfo(e){
+  var op=(maqpEst(e)==='Operativo');
+  var b=document.getElementById('maq-est-info');
+  b.innerHTML=op?'':'<div style="padding:9px 11px;border-radius:9px;background:rgba(224,82,99,.12);border:1px solid rgba(224,82,99,.4);font-size:13px">'+maqpEstChip(e)+(e.estado_motivo?'<div style="margin-top:5px">'+maqpEsc(e.estado_motivo)+'</div>':'')+'<div style="margin-top:5px;font-size:11px;color:var(--muted)">Ya está avisada la oficina.</div></div>';
+  ['maq-horas','maq-obs'].forEach(function(id){ var n=document.getElementById(id); if(n&&n.parentNode) n.parentNode.style.display=op?'block':'none'; });
+  document.getElementById('maq-btn-horas').style.display=op?'block':'none';
+  var rb=document.getElementById('maq-d-toggle'); if(rb) rb.style.display=op?'block':'none';
+  var rf=document.getElementById('maq-d-form'); if(rf) rf.style.display='none';
+}
+function maqPoToggleDano(){ var f=document.getElementById('maq-d-form'); f.style.display=f.style.display==='none'?'block':'none'; }
+async function maqPoReportarDano(){
+  var e=maqpActual(); if(!e) return;
+  var est=document.getElementById('maq-d-est').value, mot=document.getElementById('maq-d-mot').value.trim();
+  if(!mot){ toast('Cuéntanos qué le pasó a la máquina',true); return; }
+  var btn=document.getElementById('maq-d-btn'); btn.disabled=true;
+  var quien=isMaster?'(administrador)':(window._poUser||''), now=new Date().toISOString();
+  try{
+    var u=await _sb.from('maq_equipos').update({estado_equipo:est,estado_motivo:mot+' (reportó '+quien+')',estado_fecha:now}).eq('id',e.id);
+    if(u.error) throw u.error;
+    try{ await _sb.from('maq_movimientos').insert({codigo:e.codigo,tipo:'Estado',punto:e.cliente||'',destino:est,operativo:quien,observaciones:mot,fecha_iso:now}); }catch(x){}
+    document.getElementById('maq-d-mot').value=''; toast('✅ Reportado. La oficina ya fue avisada.');
+    await maqPoInit(); document.getElementById('maq-sel').value=e.codigo; maqPoSel();
+  }catch(err){ toast(/estado_equipo|estado_motivo/i.test(err.message||'')?'Falta actualizar la base de datos (avisa a la oficina)':'No se pudo guardar: '+(err.message||err),true); }
+  btn.disabled=false;
+}
 function maqPoSel(){
   var e=maqpActual(), det=document.getElementById('maq-detalle');
   if(!e){ det.style.display='none'; MAQP.sel=null; return; }
@@ -2354,6 +2392,7 @@ function maqPoSel(){
     +(dias!==null&&dias>=7?'<br><span style="color:var(--amber)">⚠️ Hace '+dias+' días que no se reportan horas de esta máquina.</span>':'');
   document.getElementById('maq-horas').value='';
   document.getElementById('maq-obs').value='';
+  maqPoEstadoInfo(e);
   maqPoRenderTareas(e);
   maqPoUbInfo(e);
   maqPoTraza(e.codigo);
@@ -2361,6 +2400,7 @@ function maqPoSel(){
 
 function maqPoRenderTareas(e){
   var ts=maqpTareas(e), box=document.getElementById('maq-tareas');
+  if(maqpEst(e)!=='Operativo'){ box.innerHTML='<p style="color:var(--muted);font-size:13px">Esta máquina está <b>'+maqpEsc(maqpEst(e))+'</b>, por eso no genera mantenimientos. La oficina la volverá a activar cuando esté reparada.</p>'; return; }
   if(!ts.length){ box.innerHTML='<p style="color:var(--muted);font-size:13px">Esta máquina aún no tiene plan de mantenimiento. La oficina lo irá definiendo y aparecerá aquí.</p>'; return; }
   box.innerHTML=ts.map(function(t){
     var accion='';
@@ -2685,7 +2725,7 @@ function maqPoBuscar(){
   if(!l.length){ box.innerHTML='<p style="color:var(--muted);font-size:13px">No hay equipos con esa búsqueda.</p>'; return; }
   box.innerHTML=l.slice(0,40).map(function(e){
     return '<div style="padding:10px 0;border-bottom:1px solid var(--border);font-size:13px">'
-      +'<b>'+maqpEsc(e.codigo)+'</b> · '+maqpEsc(e.tipo)+' <span style="font-size:11px;color:var(--muted)">'+(e.modalidad==='Móvil'?'🔄 móvil':'📌 fija')+'</span>'
+      +'<b>'+maqpEsc(e.codigo)+'</b> · '+maqpEsc(e.tipo)+' <span style="font-size:11px;color:var(--muted)">'+(e.modalidad==='Móvil'?'🔄 móvil':'📌 fija')+'</span> '+maqpEstChip(e)
       +'<div>'+(e.cliente?'📍 '+maqpEsc(e.cliente):'📍 <b style="color:var(--amber)">Fuera de punto</b>')+(e.operativo?' · 👤 '+maqpEsc(e.operativo):'')+'</div>'
       +(e.ubicacion_nota?'<div style="font-size:11px;color:var(--muted)">'+maqpEsc(e.ubicacion_nota)+(e.ultimo_mov?' · '+new Date(e.ultimo_mov).toLocaleDateString('es-EC'):'')+'</div>':'')+'</div>';
   }).join('')+(l.length>40?'<p style="font-size:11px;color:var(--muted);margin-top:8px">Mostrando 40 de '+l.length+'. Escribe para filtrar.</p>':'');
