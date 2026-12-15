@@ -2935,6 +2935,8 @@ function buildPanels(){
       </div>
       <p style="font-size:11px;color:var(--muted);margin-top:10px">«Horas al registrar» son las que ya tenía la máquina cuando la das de alta; el contador de cada tarea parte desde ahí.</p>
     </div>
+    <div class="card" style="padding:10px 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="font-size:12px;color:var(--muted)">Ver:</label>
+      <select id="maq-eq-fest" onchange="maqRenderEquipos()" style="max-width:260px"><option value="">Todos los equipos</option><option value="OPER">Solo operativos</option><option value="NOOP">Dañados / fuera de servicio</option><option value="BAJA">Dados de baja</option></select></div></div>
     <div class="card"><div class="tw"><table>
       <thead><tr><th>Código</th><th>Tipo</th><th>Marca / Modelo</th><th>Cliente</th><th>Operativo</th><th>Horas</th><th>Última lectura</th><th>Estado</th><th></th></tr></thead>
       <tbody id="maq-equipos-body"></tbody></table></div></div>
@@ -3018,6 +3020,24 @@ function buildPanels(){
       </div>
       <div class="fi" style="margin-top:12px"><label>Notas</label><textarea id="maq-m-notas"></textarea></div>
       <div class="btn-row"><button class="btn btn-p" onclick="maqGuardarMant()">✔ Guardar</button><button class="btn btn-s" onclick="modalClose('modal-maq-mant')">Cancelar</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: estado del equipo -->
+<div class="modal-overlay" id="modal-maq-estado" style="display:none">
+  <div class="modal-box" style="width:460px">
+    <div class="modal-head"><h3>🚦 Estado del equipo</h3><button class="modal-close" onclick="modalClose('modal-maq-estado')">✕</button></div>
+    <div class="modal-body">
+      <div id="maq-es-cod" style="font-weight:700;margin-bottom:10px"></div>
+      <div class="fi"><label>Estado</label><select id="maq-es-sel" onchange="maqEstadoAyuda()">
+        <option value="Operativo">✅ Operativo (funciona y se le da mantenimiento)</option>
+        <option value="Fuera de servicio">⏸️ Fuera de servicio (temporal: en reparación, sin uso)</option>
+        <option value="Dañada">🔧 Dañada (necesita reparación)</option>
+        <option value="Dada de baja">🗑️ Dada de baja (ya no se usa, definitivo)</option></select></div>
+      <div id="maq-es-ayuda" style="font-size:11px;color:var(--muted);margin:6px 0 10px"></div>
+      <div class="fi"><label>Motivo / detalle</label><textarea id="maq-es-motivo" placeholder="Ej: motor quemado, se envió a taller, costo de reparación mayor al valor..."></textarea></div>
+      <div class="btn-row"><button class="btn btn-p" onclick="maqGuardarEstado()">✔ Guardar estado</button><button class="btn btn-s" onclick="modalClose('modal-maq-estado')">Cancelar</button></div>
     </div>
   </div>
 </div>
@@ -11659,7 +11679,7 @@ function maqChip(est){ var c=est==='VENCIDO'?'v':(est==='PRÓXIMO'?'p':'o'); ret
 function maqCalcular(){
   var out=[];
   MAQ.equipos.forEach(function(e){
-    if(e.activo===false) return;
+    if(e.activo===false || !maqOperable(e)) return;
     MAQ.plan.forEach(function(p){
       if(p.activo===false || p.tipo!==e.tipo) return;
       var ult=maqNum(e.horas_iniciales);
@@ -11726,7 +11746,7 @@ function maqRenderKpis(){
   var v=res.filter(function(r){return r.estado==='VENCIDO';}).length;
   var p=res.filter(function(r){return r.estado==='PRÓXIMO';}).length;
   var o=res.filter(function(r){return r.estado==='OK';}).length;
-  var n=MAQ.equipos.filter(function(e){return e.activo!==false;}).length;
+  var n=MAQ.equipos.filter(function(e){return e.activo!==false && maqOperable(e);}).length;
   var g=maqGestion();
   function k(num,lab,col){ return '<div class="maq-kpi"><b style="color:'+col+'">'+num+'</b><span>'+lab+'</span></div>'; }
   document.getElementById('maq-kpis').innerHTML = k(v,'Vencidos','var(--red)')+k(p,'Próximos','var(--amber)')+k(o,'Al día','var(--teal)')+k(n,'Equipos activos','var(--text)')+(g.sinPlan.length?k(g.sinPlan.length,'Sin plan','var(--amber)'):'')+(g.sinRev.length?k(g.sinRev.length,'Por revisar','var(--amber)'):'');
@@ -11734,7 +11754,7 @@ function maqRenderKpis(){
 
 // Equipos que requieren gestión de oficina: subidos por operativos sin revisar, y tipos sin plan
 function maqGestion(){
-  var activos=MAQ.equipos.filter(function(e){return e.activo!==false;});
+  var activos=MAQ.equipos.filter(function(e){return e.activo!==false && maqOperable(e);});
   var conPlan={}; MAQ.plan.forEach(function(p){ if(p.activo!==false) conPlan[p.tipo]=1; });
   return {sinRev:activos.filter(function(e){return e.revisado===false;}), sinPlan:activos.filter(function(e){return !conPlan[e.tipo];})};
 }
@@ -11749,6 +11769,12 @@ function maqRenderAvisos(){
     html+='<div class="card" style="border-color:var(--amber)"><div class="card-title">🆕 Máquinas subidas por operativos (por revisar)</div>'
       +g.sinRev.map(function(e){return '<div style="font-size:13px;padding:3px 0"><b>'+maqEsc(e.codigo)+'</b> · '+maqEsc(e.tipo)+' · '+maqEsc(e.cliente||'—')+' <span style="color:var(--muted)">(subida por '+maqEsc(e.creado_por||'—')+')</span></div>';}).join('')
       +'<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="maqTab(\'equipos\')">Revisar en «Equipos»</button></div></div>';
+  }
+  var danados=MAQ.equipos.filter(function(e){var x=maqEstEq(e); return x==='Dañada'||x==='Fuera de servicio';});
+  if(danados.length){
+    html+='<div class="card" style="border-color:var(--red)"><div class="card-title">🔧 Equipos dañados / fuera de servicio ('+danados.length+')</div>'
+      +danados.map(function(e){return '<div style="font-size:13px;padding:3px 0"><b>'+maqEsc(e.codigo)+'</b> · '+maqEsc(e.tipo)+' · '+maqEsc(e.cliente||'Fuera de punto')+' '+maqEstChip(e)+(e.estado_motivo?' <span style="color:var(--muted)">— '+maqEsc(e.estado_motivo)+'</span>':'')+'</div>';}).join('')
+      +'<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="maqTab(\'equipos\');document.getElementById(\'maq-eq-fest\').value=\'NOOP\';maqRenderEquipos()">Ver en «Equipos»</button></div></div>';
   }
   var tipos={}; g.sinPlan.forEach(function(e){ (tipos[e.tipo]=tipos[e.tipo]||[]).push(e.codigo); });
   var ks=Object.keys(tipos);
@@ -11833,21 +11859,30 @@ function maqRenderEquipos(){
   if(typeof CLIENTES_LIST!=='undefined'){ document.getElementById('maq-cli-list').innerHTML=CLIENTES_LIST.map(function(c){return '<option value="'+maqEsc(c)+'">';}).join(''); }
   var res=maqCalcular(), ord={'VENCIDO':0,'PRÓXIMO':1,'OK':2};
   var tb=document.getElementById('maq-equipos-body');
+  var fest=(document.getElementById('maq-eq-fest')||{}).value||'';
   if(!MAQ.equipos.length){ tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">Sin equipos registrados</td></tr>'; return; }
-  tb.innerHTML=MAQ.equipos.map(function(e,i){
+  var filas=MAQ.equipos.map(function(e,i){
+    var es=maqEstEq(e);
+    if(fest==='OPER' && es!=='Operativo') return '';
+    if(fest==='NOOP' && (es==='Operativo'||es==='Dada de baja')) return '';
+    if(fest==='BAJA' && es!=='Dada de baja') return '';
+    if(!fest && es==='Dada de baja' && false) return '';
     var peor='OK', mine=res.filter(function(r){return r.equipo.codigo===e.codigo;});
     mine.forEach(function(r){ if(ord[r.estado]<ord[peor]) peor=r.estado; });
-    var estCell = e.activo===false ? '<span class="maq-chip o" style="opacity:.6">INACTIVO</span>' : (mine.length?maqChip(peor):'<span class="maq-chip p">SIN PLAN</span>');
+    var estCell = !maqOperable(e) ? maqEstChip(e)+(e.estado_motivo?'<div style="font-size:10px;color:var(--muted);max-width:170px">'+maqEsc(e.estado_motivo)+'</div>':'') : (mine.length?maqChip(peor):'<span class="maq-chip p">SIN PLAN</span>');
     var origen = e.creado_por ? '<div style="font-size:10px;color:var(--muted)">👷 subido por '+maqEsc(e.creado_por)+'</div>' : '';
     var rev = e.revisado===false ? ' <span class="maq-chip p">POR REVISAR</span>' : '';
-    return '<tr'+(e.activo===false?' style="opacity:.5"':'')+'><td><b>'+maqEsc(e.codigo)+'</b>'+rev+origen+'</td><td>'+maqEsc(e.tipo)+'<div style="font-size:10px;color:var(--muted)">'+(e.modalidad==='Móvil'?'🔄 móvil':'📌 fija')+'</div></td><td>'+maqEsc(e.marca_modelo||'')+'</td>'
+    return '<tr'+(es==='Dada de baja'?' style="opacity:.5"':'')+'><td><b>'+maqEsc(e.codigo)+'</b>'+rev+origen+'</td><td>'+maqEsc(e.tipo)+'<div style="font-size:10px;color:var(--muted)">'+(e.modalidad==='Móvil'?'🔄 móvil':'📌 fija')+'</div></td><td>'+maqEsc(e.marca_modelo||'')+'</td>'
       +'<td>'+maqEsc(maqUbic(e))+'</td><td>'+maqEsc(e.operativo||'—')+'</td><td>'+maqFmt(e.horas_actuales)+' h</td>'
       +'<td style="font-size:11px;color:var(--muted)">'+maqFecha(e.fecha_lectura)+'</td>'
       +'<td>'+estCell+'</td>'
       +'<td style="white-space:nowrap">'+(e.revisado===false?'<button class="btn btn-p btn-sm" title="Marcar como revisado" onclick="maqRevisado('+i+')">✔ Revisado</button> ':'')+'<button class="btn btn-s btn-sm" title="Actualizar horas" onclick="maqHoras('+i+')">⏱</button> '
+      +'<button class="btn btn-s btn-sm" title="Cambiar estado: fuera de servicio, dañada, dada de baja" onclick="maqCambiarEstado('+i+')">🚦</button> '
       +'<button class="btn btn-s btn-sm" onclick="maqEditarEquipo('+i+')">✏️</button> '
       +'<button class="btn btn-d btn-sm" onclick="maqEliminarEquipo('+i+')">🗑</button></td></tr>';
-  }).join('');
+  });
+  var out=filas.filter(Boolean);
+  tb.innerHTML=out.length?out.join(''):'<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">Sin equipos con este filtro</td></tr>';
 }
 function maqLimpiarForm(){
   MAQ.editId=null;
@@ -11894,6 +11929,38 @@ async function maqGuardarEquipo(){
 }
 // ── Ubicación y movimientos ──────────────────────
 function maqUbic(e){ return e.cliente||'Fuera de punto'; }
+// ── Estado del equipo ──
+var MAQ_ESTADOS=['Operativo','Fuera de servicio','Dañada','Dada de baja'];
+function maqEstEq(e){ var s=e&&e.estado_equipo; if(s&&MAQ_ESTADOS.indexOf(s)>=0) return s; return (e&&e.activo===false)?'Dada de baja':'Operativo'; }
+function maqOperable(e){ return maqEstEq(e)==='Operativo'; }
+function maqEstChip(e){
+  var s=maqEstEq(e); if(s==='Operativo') return '';
+  var ic={'Fuera de servicio':'⏸️','Dañada':'🔧','Dada de baja':'🗑️'}[s];
+  var cl=(s==='Dañada')?'v':(s==='Fuera de servicio'?'p':'o');
+  return '<span class="maq-chip '+cl+'" title="'+maqEsc(e.estado_motivo||'')+'"'+(s==='Dada de baja'?' style="opacity:.7"':'')+'>'+ic+' '+s.toUpperCase()+'</span>';
+}
+var MAQ_ES_AYUDA={'Operativo':'Vuelve a generar alertas de mantenimiento.','Fuera de servicio':'Temporal. Deja de generar alertas de mantenimiento. Sigue apareciendo en Ubicación.','Dañada':'Deja de generar alertas. Sigue en Ubicación para saber dónde está y poder repararla.','Dada de baja':'Definitivo. Sale de alertas, de Ubicación y del portal del operativo. Se conserva el historial.'};
+function maqEstadoAyuda(){ document.getElementById('maq-es-ayuda').textContent=MAQ_ES_AYUDA[document.getElementById('maq-es-sel').value]||''; }
+function maqCambiarEstado(i){
+  var e=MAQ.equipos[i]; if(!e) return; MAQ.estId=e.id;
+  document.getElementById('maq-es-cod').textContent=e.codigo+' · '+e.tipo+' — estado actual: '+maqEstEq(e);
+  document.getElementById('maq-es-sel').value=maqEstEq(e);
+  document.getElementById('maq-es-motivo').value=e.estado_motivo||'';
+  maqEstadoAyuda(); modalOpen('modal-maq-estado');
+}
+async function maqGuardarEstado(){
+  var e=MAQ.equipos.filter(function(x){return x.id===MAQ.estId;})[0]; if(!e) return;
+  var est=document.getElementById('maq-es-sel').value, mot=document.getElementById('maq-es-motivo').value.trim();
+  if(est!=='Operativo' && !mot){ toast('Escribe el motivo o detalle',true); return; }
+  var now=new Date().toISOString();
+  try{
+    var u=await _sb.from('maq_equipos').update({estado_equipo:est,estado_motivo:est==='Operativo'?'':mot,estado_fecha:now,activo:est!=='Dada de baja'}).eq('id',e.id);
+    if(u.error) throw u.error;
+    try{ await _sb.from('maq_movimientos').insert({codigo:e.codigo,tipo:'Estado',punto:e.cliente||'',destino:est,operativo:'(oficina)',observaciones:mot,fecha_iso:now}); }catch(x){}
+    modalClose('modal-maq-estado'); toast('✅ '+e.codigo+' → '+est);
+    await maqReload(false); maqCargarMovs();
+  }catch(err){ toast(/estado_equipo|estado_motivo|estado_fecha/i.test(err.message||'')?'Ejecuta primero el SQL actualizado (faltan las columnas de estado)':'Error: '+(err.message||err),true); }
+}
 function maqRenderUbic(){
   var st=document.getElementById('maq-ub-tipo'); if(!st) return;
   var cur=st.value;
@@ -11901,7 +11968,7 @@ function maqRenderUbic(){
   var q=(document.getElementById('maq-ub-q').value||'').trim().toLowerCase();
   var est=document.getElementById('maq-ub-est').value, mod=document.getElementById('maq-ub-mod').value;
   var l=MAQ.equipos.filter(function(e){
-    if(e.activo===false) return false;
+    if(maqEstEq(e)==='Dada de baja') return false;
     if(cur && e.tipo!==cur) return false;
     if(est==='fuera' && e.cliente) return false;
     if(est==='punto' && !e.cliente) return false;
@@ -11916,7 +11983,7 @@ function maqRenderUbic(){
     return '<tr><td><b>'+maqEsc(e.codigo)+'</b></td>'
       +'<td>'+maqEsc(e.tipo)+'<div style="font-size:10px;color:var(--muted)">'+(e.modalidad==='Móvil'?'🔄 móvil':'📌 fija')+'</div></td>'
       +'<td>'+(e.cliente?'<span class="maq-chip o">'+maqEsc(e.cliente)+'</span>':'<span class="maq-chip p">FUERA DE PUNTO</span>')+'</td>'
-      +'<td>'+maqEsc(e.operativo||'—')+'</td>'
+      +'<td>'+maqEsc(e.operativo||'—')+(maqOperable(e)?'':'<div style="margin-top:3px">'+maqEstChip(e)+'</div>')+'</td>'
       +'<td style="font-size:12px">'+maqEsc(e.ubicacion_nota||'')+(e.ultimo_mov?'<div style="font-size:10px;color:var(--muted)">'+maqFecha(e.ultimo_mov)+'</div>':'')+'</td>'
       +'<td style="white-space:nowrap"><button class="btn btn-s btn-sm" data-c="'+maqEsc(e.codigo)+'" onclick="maqMoverCod(this.dataset.c)">📍 Mover</button> <button class="btn btn-s btn-sm" title="Ver historial de este equipo" data-c="'+maqEsc(e.codigo)+'" onclick="maqVerTraza(this.dataset.c)">🧾</button></td></tr>';
   }).join('');
@@ -11939,7 +12006,7 @@ function maqRenderMovs(){
   var l=maqMovsFiltrados();
   tb.innerHTML=l.length?l.slice(0,300).map(function(m){
     return '<tr><td style="font-size:11px">'+maqFecha(m.fecha_iso)+'</td><td><b>'+maqEsc(m.codigo)+'</b></td>'
-      +'<td><span class="maq-chip '+(m.tipo==='Ingreso'?'o':'p')+'">'+(m.tipo==='Ingreso'?'📥 INGRESO':'📤 SALIDA')+'</span></td>'
+      +'<td><span class="maq-chip '+(m.tipo==='Ingreso'?'o':(m.tipo==='Estado'?'v':'p'))+'">'+(m.tipo==='Ingreso'?'📥 INGRESO':(m.tipo==='Estado'?'🚦 ESTADO':'📤 SALIDA'))+'</span></td>'
       +'<td>'+maqEsc(m.punto||'—')+'</td><td>'+maqEsc(m.destino||'—')+'</td><td>'+maqEsc(m.operativo||'')+'</td>'
       +'<td>'+(m.horas==null?'—':maqFmt(m.horas)+' h')+'</td><td style="font-size:12px">'+maqEsc(m.observaciones||'')+'</td></tr>';
   }).join(''):'<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">'+((MAQ.movs||[]).length?'Sin movimientos para ese equipo':'Aún no hay movimientos registrados')+'</td></tr>';
@@ -12067,8 +12134,8 @@ async function maqCargarLecturas(){
 // ── Registrar mantenimiento (modal) ──────────────
 function maqAbrirMantIdx(i){ var r=MAQ.vista[i]; if(r) maqAbrirMant(r.equipo.codigo,r.tarea); }
 function maqAbrirMant(codigo,tarea){
-  var activos=MAQ.equipos.filter(function(e){return e.activo!==false;});
-  if(!activos.length){ toast('Primero registra un equipo',true); return; }
+  var activos=MAQ.equipos.filter(function(e){return e.activo!==false && maqOperable(e);});
+  if(!activos.length){ toast('Primero registra un equipo operativo',true); return; }
   document.getElementById('maq-m-equipo').innerHTML=activos.map(function(e){return '<option value="'+maqEsc(e.codigo)+'">'+maqEsc(e.codigo+' · '+e.tipo+(e.cliente?' · '+e.cliente:''))+'</option>';}).join('');
   if(codigo) document.getElementById('maq-m-equipo').value=codigo;
   maqMantEquipoChange(tarea);
