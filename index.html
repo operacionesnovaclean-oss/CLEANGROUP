@@ -11899,16 +11899,16 @@ function maqLimpiarForm(){
 function maqEditarEquipo(i){
   var e=MAQ.equipos[i]; if(!e) return;
   MAQ.editId=e.id;
-  document.getElementById('maq-f-codigo').value=e.codigo; document.getElementById('maq-f-codigo').disabled=true;
+  document.getElementById('maq-f-codigo').value=e.codigo; document.getElementById('maq-f-codigo').disabled=false;
   document.getElementById('maq-f-tipo').value=e.tipo; document.getElementById('maq-f-tipo-n').style.display='none'; document.getElementById('maq-f-modelo').value=e.marca_modelo||'';
   document.getElementById('maq-f-cliente').value=e.cliente||''; document.getElementById('maq-f-op').value=e.operativo||'';
   document.getElementById('maq-f-hini').value=e.horas_iniciales; document.getElementById('maq-f-hact').value=e.horas_actuales;
   document.getElementById('maq-f-mod').value=(e.modalidad==='Móvil'?'Móvil':'Fija');
-  document.getElementById('maq-f-title').textContent='✏️ Editando '+e.codigo;
+  document.getElementById('maq-f-title').textContent='✏️ Editando '+e.codigo+' (puedes corregir el código)';
   window.scrollTo({top:0,behavior:'smooth'});
 }
 async function maqGuardarEquipo(){
-  var codigo=MAQ.editId?document.getElementById('maq-f-codigo').value.trim().toUpperCase():maqNormCodigo(document.getElementById('maq-f-codigo').value);
+  var codigo=maqNormCodigo(document.getElementById('maq-f-codigo').value);
   var tipo=maqTipoValor('maq-f-tipo','maq-f-tipo-n');
   if(!codigo||!tipo){ toast('Completa código y tipo',true); return; }
   var hini=maqNum(document.getElementById('maq-f-hini').value), hact=maqNum(document.getElementById('maq-f-hact').value);
@@ -11920,7 +11920,25 @@ async function maqGuardarEquipo(){
     if(MAQ.editId){
       var prev=MAQ.equipos.filter(function(e){return e.id===MAQ.editId;})[0];
       if(prev && maqNum(prev.horas_actuales)!==hact) payload.fecha_lectura=new Date().toISOString();
+      var cambioCod = prev && prev.codigo!==codigo;
+      if(cambioCod){
+        var kn=function(c){return String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/([A-Z])0+(\d)/,'$1$2');};
+        var dup=MAQ.equipos.filter(function(x){return x.id!==MAQ.editId && kn(x.codigo)===kn(codigo);})[0];
+        if(dup){ toast('Ya existe un equipo con el código '+dup.codigo,true); return; }
+        if(!confirm('¿Cambiar el código de '+prev.codigo+' a '+codigo+'?\n\nSe actualizará también en su historial (mantenimientos, horas y movimientos).')) return;
+        payload.codigo=codigo;
+      }
       res=await _sb.from('maq_equipos').update(payload).eq('id',MAQ.editId);
+      if(!res.error && cambioCod){
+        var fallas=[];
+        for(var t of ['maq_mantenimientos','maq_lecturas','maq_movimientos']){
+          var ur=await _sb.from(t).update({codigo:codigo}).eq('codigo',prev.codigo);
+          if(ur.error) fallas.push(t);
+        }
+        if(fallas.length) toast('⚠️ Código cambiado, pero no se pudo actualizar el historial de: '+fallas.join(', '),true);
+        else toast('✅ Código cambiado: '+prev.codigo+' → '+codigo+' (historial actualizado)');
+        maqLimpiarForm(); await maqReload(false); maqCargarMovs(); return;
+      }
     } else {
       payload.codigo=codigo; payload.fecha_lectura=new Date().toISOString();
       res=await _sb.from('maq_equipos').insert(payload);
