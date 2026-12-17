@@ -2937,8 +2937,22 @@ function buildPanels(){
       </div>
       <p style="font-size:11px;color:var(--muted);margin-top:10px">«Horas al registrar» son las que ya tenía la máquina cuando la das de alta; el contador de cada tarea parte desde ahí.</p>
     </div>
-    <div class="card" style="padding:10px 14px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label style="font-size:12px;color:var(--muted)">Ver:</label>
-      <select id="maq-eq-fest" onchange="maqRenderEquipos()" style="max-width:260px"><option value="">Todos los equipos</option><option value="OPER">Solo operativos</option><option value="NOOP">Dañados / fuera de servicio</option><option value="BAJA">Dados de baja</option></select></div></div>
+    <div class="card" style="padding:12px 14px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div class="fi" style="flex:1 1 170px"><label>Máquina (código)</label><input id="maq-eq-q" placeholder="Ej: ASP 015" oninput="maqRenderEquipos()"></div>
+        <div class="fi"><label>Tipo</label><select id="maq-eq-ftipo" onchange="maqRenderEquipos()"></select></div>
+        <div class="fi"><label>Marca / Modelo</label><select id="maq-eq-fmarca" onchange="maqRenderEquipos()"></select></div>
+        <div class="fi"><label>Cliente / Punto</label><select id="maq-eq-fcli" onchange="maqRenderEquipos()"></select></div>
+        <div class="fi"><label>Operario</label><select id="maq-eq-fop" onchange="maqRenderEquipos()"></select></div>
+        <div class="fi"><label>Estado</label><select id="maq-eq-fest" onchange="maqRenderEquipos()">
+          <option value="">Todos</option>
+          <optgroup label="Condición del equipo"><option value="OPER">✅ Operativos</option><option value="NOOP">🔧 Dañados / fuera de servicio</option><option value="DAN">Solo dañados</option><option value="FS">Solo fuera de servicio</option><option value="BAJA">🗑️ Dados de baja</option></optgroup>
+          <optgroup label="Mantenimiento"><option value="VENCIDO">🔴 Vencidos</option><option value="PRÓXIMO">🟠 Próximos</option><option value="OK">🟢 Al día</option><option value="SINPLAN">Sin plan</option></optgroup>
+          <optgroup label="Otros"><option value="REV">🆕 Por revisar (subidos por operativos)</option></optgroup></select></div>
+        <button class="btn btn-s btn-sm" onclick="maqLimpiarFiltrosEq()">✖ Limpiar filtros</button>
+      </div>
+      <div id="maq-eq-count" style="font-size:11px;color:var(--muted);margin-top:8px"></div>
+    </div>
     <div class="card"><div class="tw"><table>
       <thead><tr><th>Código</th><th>Tipo</th><th>Marca / Modelo</th><th>Cliente</th><th>Operativo</th><th>Horas</th><th>Última lectura</th><th>Estado</th><th></th></tr></thead>
       <tbody id="maq-equipos-body"></tbody></table></div></div>
@@ -11861,16 +11875,37 @@ function maqRenderEquipos(){
   if(typeof CLIENTES_LIST!=='undefined'){ document.getElementById('maq-cli-list').innerHTML=CLIENTES_LIST.map(function(c){return '<option value="'+maqEsc(c)+'">';}).join(''); }
   var res=maqCalcular(), ord={'VENCIDO':0,'PRÓXIMO':1,'OK':2};
   var tb=document.getElementById('maq-equipos-body');
-  var fest=(document.getElementById('maq-eq-fest')||{}).value||'';
-  if(!MAQ.equipos.length){ tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">Sin equipos registrados</td></tr>'; return; }
+  var G=function(id){return (document.getElementById(id)||{}).value||'';};
+  var kq=function(x){return String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/([a-z])0+(\d)/,'$1$2');};
+  var fq=kq(G('maq-eq-q')), ft=G('maq-eq-ftipo'), fm=G('maq-eq-fmarca'), fc=G('maq-eq-fcli'), fo=G('maq-eq-fop'), fest=G('maq-eq-fest');
+  // listas de los desplegables, tomadas de los equipos reales (conservan lo elegido)
+  var uniq=function(f){ var m={}; MAQ.equipos.forEach(function(e){ var v=f(e); if(v) m[v]=1; }); return Object.keys(m).sort(function(a,b){return a.localeCompare(b,'es');}); };
+  var fill=function(id,todo,vals,extra,cur){ var el=document.getElementById(id); if(!el) return;
+    el.innerHTML='<option value="">'+todo+'</option>'+extra+vals.map(function(v){return '<option value="'+maqEsc(v)+'"'+(v===cur?' selected':'')+'>'+maqEsc(v)+'</option>';}).join(''); el.value=cur; if(el.value!==cur) el.value=''; };
+  fill('maq-eq-ftipo','Todos',uniq(function(e){return e.tipo;}),'',ft);
+  fill('maq-eq-fmarca','Todas',uniq(function(e){return (e.marca_modelo||'').trim();}),'<option value="__none__">(sin marca)</option>',fm);
+  fill('maq-eq-fcli','Todos',uniq(function(e){return (e.cliente||'').trim();}),'<option value="__none__">(fuera de punto)</option>',fc);
+  fill('maq-eq-fop','Todos',uniq(function(e){return (e.operativo||'').trim();}),'<option value="__none__">(sin asignar)</option>',fo);
+  ft=G('maq-eq-ftipo'); fm=G('maq-eq-fmarca'); fc=G('maq-eq-fcli'); fo=G('maq-eq-fop');
+  if(!MAQ.equipos.length){ tb.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">Sin equipos registrados</td></tr>'; var c0=document.getElementById('maq-eq-count'); if(c0) c0.textContent=''; return; }
   var filas=MAQ.equipos.map(function(e,i){
     var es=maqEstEq(e);
-    if(fest==='OPER' && es!=='Operativo') return '';
-    if(fest==='NOOP' && (es==='Operativo'||es==='Dada de baja')) return '';
-    if(fest==='BAJA' && es!=='Dada de baja') return '';
-    if(!fest && es==='Dada de baja' && false) return '';
     var peor='OK', mine=res.filter(function(r){return r.equipo.codigo===e.codigo;});
     mine.forEach(function(r){ if(ord[r.estado]<ord[peor]) peor=r.estado; });
+    var op=(es==='Operativo');
+    if(fq && kq(e.codigo).indexOf(fq)<0) return '';
+    if(ft && e.tipo!==ft) return '';
+    if(fm && ((e.marca_modelo||'').trim()||'__none__')!==fm) return '';
+    if(fc && ((e.cliente||'').trim()||'__none__')!==fc) return '';
+    if(fo && ((e.operativo||'').trim()||'__none__')!==fo) return '';
+    if(fest==='OPER' && !op) return '';
+    if(fest==='NOOP' && !(es==='Dañada'||es==='Fuera de servicio')) return '';
+    if(fest==='DAN' && es!=='Dañada') return '';
+    if(fest==='FS' && es!=='Fuera de servicio') return '';
+    if(fest==='BAJA' && es!=='Dada de baja') return '';
+    if((fest==='VENCIDO'||fest==='PRÓXIMO'||fest==='OK') && !(op && mine.length && peor===fest)) return '';
+    if(fest==='SINPLAN' && !(op && !mine.length)) return '';
+    if(fest==='REV' && e.revisado!==false) return '';
     var estCell = !maqOperable(e) ? maqEstChip(e)+(e.estado_motivo?'<div style="font-size:10px;color:var(--muted);max-width:170px">'+maqEsc(e.estado_motivo)+'</div>':'') : (mine.length?maqChip(peor):'<span class="maq-chip p">SIN PLAN</span>');
     var origen = e.creado_por ? '<div style="font-size:10px;color:var(--muted)">👷 subido por '+maqEsc(e.creado_por)+'</div>' : '';
     var rev = e.revisado===false ? ' <span class="maq-chip p">POR REVISAR</span>' : '';
@@ -11884,8 +11919,10 @@ function maqRenderEquipos(){
       +'<button class="btn btn-d btn-sm" onclick="maqEliminarEquipo('+i+')">🗑</button></td></tr>';
   });
   var out=filas.filter(Boolean);
+  var cn=document.getElementById('maq-eq-count'); if(cn) cn.textContent='Mostrando '+out.length+' de '+MAQ.equipos.length+' equipos';
   tb.innerHTML=out.length?out.join(''):'<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:24px">Sin equipos con este filtro</td></tr>';
 }
+function maqLimpiarFiltrosEq(){ ['maq-eq-q','maq-eq-ftipo','maq-eq-fmarca','maq-eq-fcli','maq-eq-fop','maq-eq-fest'].forEach(function(id){var n=document.getElementById(id); if(n) n.value='';}); maqRenderEquipos(); }
 function maqLimpiarForm(){
   MAQ.editId=null;
   ['maq-f-codigo','maq-f-modelo','maq-f-cliente'].forEach(function(id){document.getElementById(id).value='';});
