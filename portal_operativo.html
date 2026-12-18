@@ -380,10 +380,13 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
           <div class="card-title">🚨 ¿La máquina está dañada?</div>
           <button class="btn-add-item" id="maq-d-toggle" onclick="maqPoToggleDano()">🔧 Reportar daño / fuera de servicio</button>
           <div id="maq-d-form" style="display:none;margin-top:12px">
-            <div class="fi"><label>Situación</label><select id="maq-d-est"><option value="Dañada">🔧 Dañada (necesita reparación)</option><option value="Fuera de servicio">⏸️ Fuera de servicio (no se puede usar por ahora)</option></select></div>
-            <div class="fi"><label>¿Qué le pasó?</label><input id="maq-d-mot" type="text" placeholder="Ej: no enciende, fuga de aceite, se quemó el motor..."></div>
-            <button class="btn-save" id="maq-d-btn" onclick="maqPoReportarDano()">📨 Avisar a la oficina</button>
+            <div class="fi"><label>¿Cómo está la máquina?</label><select id="maq-d-est"><option value="Dañada">🔧 Dañada (necesita reparación)</option><option value="Fuera de servicio">⏸️ Fuera de servicio (no se puede usar por ahora)</option></select></div>
+            <div class="fi"><label>¿Qué tan urgente es?</label><select id="maq-d-urg"><option value="Baja">🟢 Baja — puede seguir trabajando así</option><option value="Media" selected>🟠 Media — conviene repararla pronto</option><option value="Alta">🔴 Alta — no se puede usar</option><option value="Crítica">🚨 Crítica — riesgo o peligro (chispas, fuga, descarga)</option></select></div>
+            <div class="fi"><label>¿Qué le pasó? (describe la falla)</label><textarea id="maq-d-mot" rows="3" placeholder="Ej: no enciende, fuga de aceite, hace ruido fuerte, el cable está pelado..." style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;background:var(--navy2);border:1px solid var(--border);color:var(--text);font-family:inherit;font-size:14px"></textarea></div>
+            <button class="btn-save" id="maq-d-btn" onclick="maqPoReportarDano()">📨 Enviar reporte a la oficina</button>
           </div>
+          <div id="maq-d-list" style="margin-top:12px;font-size:12px"></div>
+        </div>
         </div>
         <div class="card">
           <div class="card-title">🧾 Trazabilidad de esta máquina</div>
@@ -2363,19 +2366,39 @@ function maqPoEstadoInfo(e){
   document.getElementById('maq-btn-horas').style.display=op?'block':'none';
   var rb=document.getElementById('maq-d-toggle'); if(rb) rb.style.display=op?'block':'none';
   var rf=document.getElementById('maq-d-form'); if(rf) rf.style.display='none';
+  maqPoListaDanos(e);
 }
 function maqPoToggleDano(){ var f=document.getElementById('maq-d-form'); f.style.display=f.style.display==='none'?'block':'none'; }
+var MAQP_DAN_EST={'Reportado':['📨 Enviado a la oficina','background:rgba(245,166,35,.18);color:var(--amber)'],'En revisión':['👀 La oficina lo está revisando','background:rgba(245,166,35,.18);color:var(--amber)'],'Orden generada':['🛠️ Técnico asignado','background:rgba(0,150,255,.15);color:#6cb8ff'],'En reparación':['🔧 En reparación','background:rgba(0,150,255,.15);color:#6cb8ff'],'Resuelto':['✅ Resuelto','background:rgba(0,201,167,.15);color:var(--teal)'],'Descartado':['Descartado','background:rgba(255,255,255,.08);color:var(--muted)']};
+async function maqPoListaDanos(e){
+  var box=document.getElementById('maq-d-list'); if(!box) return; box.innerHTML='';
+  try{
+    var r=await _sb.from('maq_danos').select('*').eq('codigo',e.codigo).order('fecha_iso',{ascending:false}).limit(5);
+    if(r.error||!r.data||!r.data.length) return;
+    box.innerHTML='<div style="font-weight:700;margin-bottom:6px">📋 Reportes de esta máquina</div>'+r.data.map(function(d){
+      var c=MAQP_DAN_EST[d.estado]||[d.estado,''];
+      return '<div style="padding:8px 0;border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span style="color:var(--muted)">'+new Date(d.fecha_iso).toLocaleDateString('es-EC')+(d.seq?' · RD-'+String(d.seq).padStart(4,'0'):'')+'</span><span style="display:inline-block;padding:2px 9px;border-radius:12px;font-size:11px;font-weight:700;'+c[1]+'">'+maqpEsc(c[0])+'</span></div>'
+        +'<div style="margin-top:3px">'+maqpEsc(d.descripcion||'')+'</div>'
+        +(d.estado==='Resuelto'&&d.solucion?'<div style="margin-top:3px;color:var(--teal)">Solución: '+maqpEsc(d.solucion)+'</div>':'')+'</div>';
+    }).join('');
+  }catch(x){}
+}
 async function maqPoReportarDano(){
   var e=maqpActual(); if(!e) return;
-  var est=document.getElementById('maq-d-est').value, mot=document.getElementById('maq-d-mot').value.trim();
+  var est=document.getElementById('maq-d-est').value, urg=document.getElementById('maq-d-urg').value, mot=document.getElementById('maq-d-mot').value.trim();
   if(!mot){ toast('Cuéntanos qué le pasó a la máquina',true); return; }
   var btn=document.getElementById('maq-d-btn'); btn.disabled=true;
-  var quien=isMaster?'(administrador)':(window._poUser||''), now=new Date().toISOString();
+  var quien=isMaster?'(administrador)':(window._poUser||''), now=new Date().toISOString(), avisoTabla=false;
   try{
+    // 1) Reporte de daño (llega como alerta a la oficina)
+    var dr=await _sb.from('maq_danos').insert({codigo:e.codigo,tipo:e.tipo||'',cliente:e.cliente||'',reportado_por:quien,descripcion:mot,urgencia:urg,equipo_estado:est,fecha_iso:now,estado:'Reportado'});
+    if(dr.error){ if(/maq_danos|42P01|PGRST205|does not exist|schema cache/i.test((dr.error.message||'')+(dr.error.code||''))) avisoTabla=true; else throw dr.error; }
+    // 2) El equipo queda marcado como dañado / fuera de servicio
     var u=await _sb.from('maq_equipos').update({estado_equipo:est,estado_motivo:mot+' (reportó '+quien+')',estado_fecha:now}).eq('id',e.id);
     if(u.error) throw u.error;
     try{ await _sb.from('maq_movimientos').insert({codigo:e.codigo,tipo:'Estado',punto:e.cliente||'',destino:est,operativo:quien,observaciones:mot,fecha_iso:now}); }catch(x){}
-    document.getElementById('maq-d-mot').value=''; toast('✅ Reportado. La oficina ya fue avisada.');
+    document.getElementById('maq-d-mot').value=''; document.getElementById('maq-d-urg').value='Media';
+    toast(avisoTabla?'✅ Máquina marcada como '+est+'. (La oficina debe actualizar la base de datos para recibir el reporte completo)':'✅ Reporte enviado. La oficina ya fue avisada.');
     await maqPoInit(); document.getElementById('maq-sel').value=e.codigo; maqPoSel();
   }catch(err){ toast(/estado_equipo|estado_motivo/i.test(err.message||'')?'Falta actualizar la base de datos (avisa a la oficina)':'No se pudo guardar: '+(err.message||err),true); }
   btn.disabled=false;
