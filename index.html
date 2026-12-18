@@ -2890,6 +2890,7 @@ function buildPanels(){
     <button class="btn btn-s btn-sm maq-tabbtn" id="maq-tb-equipos" onclick="maqTab('equipos')">🧰 Equipos</button>
     <button class="btn btn-s btn-sm maq-tabbtn" id="maq-tb-ubic" onclick="maqTab('ubic')">📍 Ubicación</button>
     <button class="btn btn-s btn-sm maq-tabbtn" id="maq-tb-plan" onclick="maqTab('plan')">📐 Plan</button>
+    <button class="btn btn-s btn-sm maq-tabbtn" id="maq-tb-danos" onclick="maqTab('danos')">🛠️ Daños y OT</button>
     <button class="btn btn-s btn-sm maq-tabbtn" id="maq-tb-historial" onclick="maqTab('historial')">🗂️ Historial</button>
     <span style="flex:1"></span>
     <button class="btn btn-s btn-sm" id="maq-notif-btn" onclick="maqActivarNotif()">🔔 Activar avisos de escritorio</button>
@@ -3004,6 +3005,24 @@ function buildPanels(){
       <tbody id="maq-plan-body"></tbody></table></div></div>
   </div>
 
+  <!-- DAÑOS Y ÓRDENES DE TRABAJO -->
+  <div id="maq-tab-danos" style="display:none">
+    <div class="card" style="padding:12px 14px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div class="fi"><label>Buscar</label><input id="maq-dn-q" placeholder="Equipo, punto, falla, técnico, OT" oninput="maqRenderDanos()"></div>
+          <div class="fi"><label>Estado</label><select id="maq-dn-fest" onchange="maqRenderDanos()"><option value="ABIERTO">Abiertos (sin resolver)</option><option value="TODOS">Todos</option><option>Reportado</option><option>En revisión</option><option>Orden generada</option><option>En reparación</option><option>Resuelto</option><option>Descartado</option></select></div>
+          <div class="fi"><label>Urgencia</label><select id="maq-dn-furg" onchange="maqRenderDanos()"><option value="">Todas</option><option>Crítica</option><option>Alta</option><option>Media</option><option>Baja</option></select></div>
+        </div>
+        <button class="btn btn-p btn-sm" onclick="maqDanEditar('')">➕ Nuevo reporte de daño</button>
+      </div>
+      <div id="maq-dn-count" style="font-size:11px;color:var(--muted);margin-top:8px"></div>
+    </div>
+    <div class="card"><div class="tw"><table>
+      <thead><tr><th>N°</th><th>Fecha</th><th>Equipo</th><th>Punto</th><th>Reportó</th><th>Falla / observaciones</th><th>Urgencia</th><th>Estado</th><th>Orden de trabajo</th><th></th></tr></thead>
+      <tbody id="maq-danos-body"></tbody></table></div></div>
+  </div>
+
   <!-- HISTORIAL -->
   <div id="maq-tab-historial" style="display:none">
     <div class="card">
@@ -3054,6 +3073,57 @@ function buildPanels(){
       <div id="maq-es-ayuda" style="font-size:11px;color:var(--muted);margin:6px 0 10px"></div>
       <div class="fi"><label>Motivo / detalle</label><textarea id="maq-es-motivo" placeholder="Ej: motor quemado, se envió a taller, costo de reparación mayor al valor..."></textarea></div>
       <div class="btn-row"><button class="btn btn-p" onclick="maqGuardarEstado()">✔ Guardar estado</button><button class="btn btn-s" onclick="modalClose('modal-maq-estado')">Cancelar</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: reporte de daño -->
+<div class="modal-overlay" id="modal-maq-dano" style="display:none">
+  <div class="modal-box" style="width:560px">
+    <div class="modal-head"><h3 id="maq-dn-title">Reporte de daño</h3><button class="modal-close" onclick="modalClose('modal-maq-dano')">✕</button></div>
+    <div class="modal-body">
+      <div id="maq-dn-quien" style="font-size:11px;color:var(--muted);margin-bottom:8px"></div>
+      <div class="fg" style="grid-template-columns:1fr 1fr">
+        <div class="fi"><label>Equipo</label><select id="maq-dn-eq"></select></div>
+        <div class="fi"><label>Urgencia</label><select id="maq-dn-urg"><option>Baja</option><option>Media</option><option>Alta</option><option>Crítica</option></select></div>
+        <div class="fi"><label>Estado del reporte</label><select id="maq-dn-est"></select></div>
+      </div>
+      <div class="fi" style="margin-top:12px"><label>Falla (puedes corregirla)</label><textarea id="maq-dn-desc" rows="3"></textarea></div>
+      <div class="fi" style="margin-top:12px"><label>Observaciones de la oficina (solo internas)</label><textarea id="maq-dn-obs" rows="3" placeholder="Ej: se llamó al técnico, esperando repuesto, se cotizó en $80..."></textarea></div>
+      <div class="btn-row"><button class="btn btn-p" onclick="maqDanGuardar()">💾 Guardar</button><button class="btn btn-s" id="maq-dn-btn-ot" onclick="maqOtAbrir(MAQ.danId)">📄 Orden de trabajo</button><button class="btn btn-s" onclick="modalClose('modal-maq-dano')">Cancelar</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: orden de trabajo -->
+<div class="modal-overlay" id="modal-maq-ot" style="display:none">
+  <div class="modal-box" style="width:560px">
+    <div class="modal-head"><h3 id="maq-ot-title">Orden de trabajo</h3><button class="modal-close" onclick="modalClose('modal-maq-ot')">✕</button></div>
+    <div class="modal-body">
+      <div id="maq-ot-falla" style="font-size:12px;background:rgba(245,166,35,.1);border-left:3px solid var(--amber);padding:7px 10px;margin-bottom:10px"></div>
+      <datalist id="maq-ot-tecs"></datalist>
+      <div class="fg" style="grid-template-columns:1fr 1fr">
+        <div class="fi"><label>Técnico / empresa</label><input id="maq-ot-tec" list="maq-ot-tecs" oninput="maqOtTecChg()" placeholder="Nombre del técnico"></div>
+        <div class="fi"><label>WhatsApp del técnico</label><input id="maq-ot-tel" placeholder="Ej: 0993176872"></div>
+        <div class="fi"><label>Prioridad</label><select id="maq-ot-prio"><option>Baja</option><option>Media</option><option>Alta</option><option>Crítica</option></select></div>
+        <div class="fi"><label>Fecha límite (opcional)</label><input id="maq-ot-lim" type="date"></div>
+      </div>
+      <div class="fi" style="margin-top:12px"><label>Trabajo a realizar</label><textarea id="maq-ot-trab" rows="3"></textarea></div>
+      <div class="fi" style="margin-top:12px"><label>Indicaciones para el técnico (opcional)</label><textarea id="maq-ot-notas" rows="2" placeholder="Ej: coordinar con el operativo, llevar repuesto de bujía..."></textarea></div>
+      <div class="btn-row"><button class="btn btn-p" onclick="maqOtGuardar(true)">🖨️ Guardar y ver / enviar</button><button class="btn btn-s" onclick="maqOtGuardar(false)">💾 Solo guardar</button><button class="btn btn-s" onclick="modalClose('modal-maq-ot')">Cancelar</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: reparación terminada -->
+<div class="modal-overlay" id="modal-maq-resuelto" style="display:none">
+  <div class="modal-box" style="width:480px">
+    <div class="modal-head"><h3 id="maq-rs-title">Reparación terminada</h3><button class="modal-close" onclick="modalClose('modal-maq-resuelto')">✕</button></div>
+    <div class="modal-body">
+      <div class="fi"><label>¿Qué se hizo? (trabajo realizado)</label><textarea id="maq-rs-sol" rows="3"></textarea></div>
+      <div class="fi" style="margin-top:12px"><label>Costo de la reparación (USD)</label><input id="maq-rs-costo" type="number" min="0" step="0.01" value="0"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13px"><input type="checkbox" id="maq-rs-op" checked> Dejar el equipo como <b>Operativo</b> (vuelve a generar alertas de mantenimiento)</label>
+      <div class="btn-row"><button class="btn btn-p" onclick="maqDanResolverGuardar()">✔ Marcar como resuelto</button><button class="btn btn-s" onclick="modalClose('modal-maq-resuelto')">Cancelar</button></div>
     </div>
   </div>
 </div>
@@ -11686,11 +11756,11 @@ const _COTIZ_IMG=[
 // MÓDULO MAQUINARIA — ADMIN
 // Tablas: maq_equipos, maq_plan, maq_lecturas, maq_mantenimientos
 // ═══════════════════════════════════════════════════
-var MAQ = {equipos:[],plan:[],mants:[],lecturas:[],ops:[],vista:[],tab:'alertas',editId:null,cargado:false};
+var MAQ = {danos:[],sinDanos:false,equipos:[],plan:[],mants:[],lecturas:[],ops:[],vista:[],tab:'alertas',editId:null,cargado:false};
 var MAQ_PCT = 0.10;                       // aviso "PRÓXIMO" cuando falta menos del 10% del intervalo
 var MAQ_POLL_MS = 120000;                 // revisa alertas cada 2 minutos
 var MAQ_TITLE_BASE = document.title;
-var MAQ_KNOWN = null, MAQ_KNOWN_EQ = null, MAQ_DISMISSED = false;
+var MAQ_KNOWN = null, MAQ_KNOWN_EQ = null, MAQ_KNOWN_DAN = null, MAQ_DISMISSED = false;
 var MAQ_TIPOS_BASE = ['Pulidora','Aspiradora','Hidrolavadora','Sopladora','Tennant','Puzzi','Barredora','Twister','Escalera','Motoguadaña','Tricimoto','Fumigadora'];
 // Códigos de 3 letras + número: "pdl21" o "PDL-21" quedan como "PDL 021"
 function maqNormCodigo(raw){
@@ -11736,6 +11806,7 @@ async function maqCargar(){
   ]);
   for(var i=0;i<r.length;i++){ if(r[i].error) throw r[i].error; }
   MAQ.equipos=r[0].data||[]; MAQ.plan=r[1].data||[]; MAQ.mants=r[2].data||[]; MAQ.cargado=true;
+  try{ var dr=await _sb.from('maq_danos').select('*').order('fecha_iso',{ascending:false}).limit(1000); if(dr.error) throw dr.error; MAQ.danos=dr.data||[]; MAQ.sinDanos=false; }catch(e){ MAQ.danos=[]; MAQ.sinDanos=true; }
 }
 function maqFaltanTablas(e){ var m=((e&&e.message)||'')+' '+((e&&e.code)||''); return /maq_|42P01|PGRST205|does not exist|schema cache/i.test(m); }
 
@@ -11757,7 +11828,7 @@ async function maqReload(msg){
 
 function maqTab(t){
   MAQ.tab=t;
-  ['alertas','equipos','ubic','plan','historial'].forEach(function(x){
+  ['alertas','equipos','ubic','danos','plan','historial'].forEach(function(x){
     document.getElementById('maq-tab-'+x).style.display = x===t?'block':'none';
     document.getElementById('maq-tb-'+x).classList.toggle('on', x===t);
   });
@@ -11767,7 +11838,7 @@ function maqTab(t){
 }
 
 function maqRenderTodo(){
-  maqRenderKpis(); maqRenderAlertas(); maqRenderEquipos(); maqRenderPlan(); maqRenderMants(); maqRenderUbic();
+  maqRenderKpis(); maqRenderAlertas(); maqRenderEquipos(); maqRenderPlan(); maqRenderMants(); maqRenderUbic(); maqRenderDanos();
 }
 
 function maqRenderKpis(){
@@ -11779,6 +11850,7 @@ function maqRenderKpis(){
   var g=maqGestion();
   function k(num,lab,col){ return '<div class="maq-kpi"><b style="color:'+col+'">'+num+'</b><span>'+lab+'</span></div>'; }
   document.getElementById('maq-kpis').innerHTML = k(v,'Vencidos','var(--red)')+k(p,'Próximos','var(--amber)')+k(o,'Al día','var(--teal)')+k(n,'Equipos activos','var(--text)')+(g.sinPlan.length?k(g.sinPlan.length,'Sin plan','var(--amber)'):'')+(g.sinRev.length?k(g.sinRev.length,'Por revisar','var(--amber)'):'');
+  var nd=maqDanosAbiertos().length; if(nd) document.getElementById('maq-kpis').insertAdjacentHTML('beforeend',k(nd,'Daños abiertos','var(--red)'));
 }
 
 // Equipos que requieren gestión de oficina: subidos por operativos sin revisar, y tipos sin plan
@@ -11798,6 +11870,12 @@ function maqRenderAvisos(){
     html+='<div class="card" style="border-color:var(--amber)"><div class="card-title">🆕 Máquinas subidas por operativos (por revisar)</div>'
       +g.sinRev.map(function(e){return '<div style="font-size:13px;padding:3px 0"><b>'+maqEsc(e.codigo)+'</b> · '+maqEsc(e.tipo)+' · '+maqEsc(e.cliente||'—')+' <span style="color:var(--muted)">(subida por '+maqEsc(e.creado_por||'—')+')</span></div>';}).join('')
       +'<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="maqTab(\'equipos\')">Revisar en «Equipos»</button></div></div>';
+  }
+  var dnuevos=maqDanosAbiertos().filter(function(d){return d.estado==='Reportado';});
+  if(dnuevos.length){
+    html+='<div class="card" style="border-color:var(--red)"><div class="card-title">🚨 Reportes de daño sin atender ('+dnuevos.length+')</div>'
+      +dnuevos.slice(0,8).map(function(d){return '<div style="font-size:13px;padding:3px 0"><b>'+maqEsc(d.codigo)+'</b> · '+maqEsc(d.cliente||'—')+' '+maqUrgChip(d.urgencia)+' <span style="color:var(--muted)">— '+maqEsc(d.descripcion||'')+' ('+maqEsc(d.reportado_por||'—')+')</span></div>';}).join('')
+      +'<div style="margin-top:8px"><button class="btn btn-p btn-sm" onclick="maqTab(\'danos\')">Atender en «Daños y OT»</button></div></div>';
   }
   var danados=MAQ.equipos.filter(function(e){var x=maqEstEq(e); return x==='Dañada'||x==='Fuera de servicio';});
   if(danados.length){
@@ -12259,6 +12337,202 @@ function maqExcel(){
   toast('✓ Excel descargado');
 }
 
+// ═══════════ REPORTES DE DAÑO Y ÓRDENES DE TRABAJO ═══════════
+var MAQ_DAN_ESTADOS=['Reportado','En revisión','Orden generada','En reparación','Resuelto','Descartado'];
+var MAQ_URG=['Baja','Media','Alta','Crítica'];
+function maqDanNum(d){ return d.seq?'RD-'+String(d.seq).padStart(4,'0'):'RD-'+String(d.id||'').replace(/[^a-zA-Z0-9]/g,'').slice(0,4).toUpperCase(); }
+function maqDanAbierto(d){ return d.estado!=='Resuelto' && d.estado!=='Descartado'; }
+function maqDanosAbiertos(){ return (MAQ.danos||[]).filter(maqDanAbierto); }
+function maqDanBuscar(id){ return (MAQ.danos||[]).filter(function(d){return d.id===id;})[0]; }
+function maqDanChip(est){
+  var c={'Reportado':'v','En revisión':'p','Orden generada':'p','En reparación':'p','Resuelto':'o','Descartado':'o'}[est]||'p';
+  return '<span class="maq-chip '+c+'"'+(est==='Descartado'?' style="opacity:.6"':'')+'>'+maqEsc(String(est||'').toUpperCase())+'</span>';
+}
+function maqUrgChip(u){ var c=(u==='Crítica'||u==='Alta')?'v':(u==='Media'?'p':'o'); return '<span class="maq-chip '+c+'">'+maqEsc(u||'Media')+'</span>'; }
+function maqVal(id){ var n=document.getElementById(id); return n?n.value:''; }
+
+function maqRenderDanos(){
+  var tb=document.getElementById('maq-danos-body'); if(!tb) return;
+  var abiertos=maqDanosAbiertos().length;
+  var tbtn=document.getElementById('maq-tb-danos'); if(tbtn) tbtn.textContent='🛠️ Daños y OT'+(abiertos?' ('+abiertos+')':'');
+  if(MAQ.sinDanos){ tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--amber);padding:24px">Ejecuta el SQL actualizado en Supabase para activar los reportes de daño y las órdenes de trabajo.</td></tr>'; return; }
+  var fe=maqVal('maq-dn-fest')||'ABIERTO', fu=maqVal('maq-dn-furg'), q=maqVal('maq-dn-q').trim().toLowerCase();
+  var l=(MAQ.danos||[]).filter(function(d){
+    if(fe==='ABIERTO' && !maqDanAbierto(d)) return false;
+    if(fe!=='ABIERTO' && fe!=='TODOS' && d.estado!==fe) return false;
+    if(fu && d.urgencia!==fu) return false;
+    if(q && [d.codigo,d.cliente,d.descripcion,d.reportado_por,d.tecnico,d.ot_numero,maqDanNum(d)].join(' ').toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+  var ord={'Crítica':0,'Alta':1,'Media':2,'Baja':3};
+  l.sort(function(a,b){ var oa=maqDanAbierto(a)?0:1, ob=maqDanAbierto(b)?0:1; return oa-ob || (ord[a.urgencia]||2)-(ord[b.urgencia]||2) || String(b.fecha_iso).localeCompare(String(a.fecha_iso)); });
+  var cn=document.getElementById('maq-dn-count'); if(cn) cn.textContent='Mostrando '+l.length+' de '+(MAQ.danos||[]).length+' reportes · '+abiertos+' abierto'+(abiertos===1?'':'s');
+  if(!l.length){ tb.innerHTML='<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:24px">'+((MAQ.danos||[]).length?'Sin reportes con este filtro':'Aún no hay reportes de daño')+'</td></tr>'; return; }
+  tb.innerHTML=l.map(function(d){
+    var ot=d.ot_numero?'<b>'+maqEsc(d.ot_numero)+'</b><div style="font-size:11px">'+maqEsc(d.tecnico||'')+'</div>':'<span style="color:var(--muted)">—</span>';
+    return '<tr'+(maqDanAbierto(d)?'':' style="opacity:.6"')+'><td><b>'+maqEsc(maqDanNum(d))+'</b></td><td style="font-size:11px">'+maqFecha(d.fecha_iso)+'</td>'
+      +'<td><b>'+maqEsc(d.codigo)+'</b><div style="font-size:10px;color:var(--muted)">'+maqEsc(d.tipo||'')+'</div></td>'
+      +'<td>'+maqEsc(d.cliente||'—')+'</td><td>'+maqEsc(d.reportado_por||'—')+'</td>'
+      +'<td style="max-width:260px;font-size:12px">'+maqEsc(d.descripcion||'')+(d.observaciones?'<div style="font-size:11px;color:var(--amber);margin-top:3px">📝 '+maqEsc(d.observaciones)+'</div>':'')+(d.estado==='Resuelto'&&d.solucion?'<div style="font-size:11px;color:var(--teal);margin-top:3px">✔ '+maqEsc(d.solucion)+(d.costo?' · $'+(+d.costo).toFixed(2):'')+'</div>':'')+'</td>'
+      +'<td>'+maqUrgChip(d.urgencia)+'</td><td>'+maqDanChip(d.estado)+'</td><td>'+ot+'</td>'
+      +'<td style="white-space:nowrap"><button class="btn btn-s btn-sm" title="Editar el reporte y escribir observaciones" data-id="'+maqEsc(d.id)+'" onclick="maqDanEditar(this.dataset.id)">✏️</button> '
+      +'<button class="btn btn-s btn-sm" title="Orden de trabajo para el técnico" data-id="'+maqEsc(d.id)+'" onclick="maqOtAbrir(this.dataset.id)">📄 OT</button> '
+      +(maqDanAbierto(d)?'<button class="btn btn-p btn-sm" title="Marcar como resuelto" data-id="'+maqEsc(d.id)+'" onclick="maqDanResolver(this.dataset.id)">✔</button>':'')+'</td></tr>';
+  }).join('');
+}
+
+// ── Crear / editar un reporte (con observaciones de la oficina) ──
+function maqDanEditar(id){
+  var d=id?maqDanBuscar(id):null; if(id && !d) return;
+  MAQ.danId=d?d.id:null;
+  var sel=document.getElementById('maq-dn-eq');
+  if(d){ sel.innerHTML='<option>'+maqEsc(d.codigo+' · '+(d.tipo||''))+'</option>'; sel.disabled=true; }
+  else { sel.disabled=false; sel.innerHTML=MAQ.equipos.filter(function(e){return e.activo!==false;}).map(function(e){return '<option value="'+maqEsc(e.codigo)+'">'+maqEsc(e.codigo+' · '+e.tipo+(e.cliente?' · '+e.cliente:''))+'</option>';}).join(''); }
+  var ests=MAQ_DAN_ESTADOS.filter(function(x){return x!=='Resuelto' || (d&&d.estado==='Resuelto');});
+  document.getElementById('maq-dn-est').innerHTML=ests.map(function(x){return '<option>'+x+'</option>';}).join('');
+  document.getElementById('maq-dn-title').textContent=d?('✏️ Reporte '+maqDanNum(d)+' — '+d.codigo):'➕ Nuevo reporte de daño';
+  document.getElementById('maq-dn-quien').textContent=d?('Reportó: '+(d.reportado_por||'—')+' · '+maqFecha(d.fecha_iso)):'Lo registra la oficina';
+  document.getElementById('maq-dn-desc').value=d?(d.descripcion||''):'';
+  document.getElementById('maq-dn-urg').value=d?(d.urgencia||'Media'):'Media';
+  document.getElementById('maq-dn-est').value=d?d.estado:'Reportado';
+  document.getElementById('maq-dn-obs').value=d?(d.observaciones||''):'';
+  document.getElementById('maq-dn-btn-ot').style.display=d?'inline-block':'none';
+  modalOpen('modal-maq-dano');
+}
+function maqDanMovEstado(e,est,txt,quien){
+  return _sb.from('maq_movimientos').insert({codigo:e.codigo,tipo:'Estado',punto:e.cliente||'',destino:est,operativo:quien||'(oficina)',observaciones:txt||'',fecha_iso:new Date().toISOString()}).then(function(){},function(){});
+}
+// Si ya no quedan otros reportes abiertos del equipo, vuelve a Operativo
+async function maqRestaurarSiLibre(codigo,exceptId){
+  var otros=maqDanosAbiertos().filter(function(x){return x.codigo===codigo && x.id!==exceptId;});
+  if(otros.length) return false;
+  var e=MAQ.equipos.filter(function(x){return x.codigo===codigo;})[0]; if(!e) return false;
+  if(maqEstEq(e)==='Operativo' || maqEstEq(e)==='Dada de baja') return false;
+  var u=await _sb.from('maq_equipos').update({estado_equipo:'Operativo',estado_motivo:'',estado_fecha:new Date().toISOString(),activo:true}).eq('id',e.id);
+  if(u.error) throw u.error;
+  await maqDanMovEstado(e,'Operativo','Reparación terminada');
+  return true;
+}
+async function maqDanGuardar(){
+  var desc=maqVal('maq-dn-desc').trim(), urg=maqVal('maq-dn-urg'), est=maqVal('maq-dn-est'), obs=maqVal('maq-dn-obs').trim();
+  if(!desc){ toast('Describe la falla',true); return; }
+  try{
+    var now=new Date().toISOString(), liberado=false;
+    if(!MAQ.danId){
+      var e=MAQ.equipos.filter(function(x){return x.codigo===maqVal('maq-dn-eq');})[0]; if(!e){ toast('Elige el equipo',true); return; }
+      var r=await _sb.from('maq_danos').insert({codigo:e.codigo,tipo:e.tipo||'',cliente:e.cliente||'',reportado_por:'(oficina)',descripcion:desc,urgencia:urg,equipo_estado:'Dañada',fecha_iso:now,estado:est,observaciones:obs});
+      if(r.error) throw r.error;
+      var u=await _sb.from('maq_equipos').update({estado_equipo:'Dañada',estado_motivo:desc+' (reportó la oficina)',estado_fecha:now}).eq('id',e.id); if(u.error) throw u.error;
+      await maqDanMovEstado(e,'Dañada',desc);
+    } else {
+      var d=maqDanBuscar(MAQ.danId); if(!d) return;
+      var r2=await _sb.from('maq_danos').update({descripcion:desc,urgencia:urg,estado:est,observaciones:obs}).eq('id',d.id); if(r2.error) throw r2.error;
+      d.estado=est; // para que la comprobación de "otros reportes abiertos" ya lo vea cerrado
+      if(est==='Descartado') liberado=await maqRestaurarSiLibre(d.codigo,d.id);
+    }
+    modalClose('modal-maq-dano'); toast('✅ Reporte guardado'+(liberado?' — el equipo vuelve a Operativo':''));
+    await maqReload(false); maqAplicarAlertas();
+  }catch(err){ toast(maqFaltanTablas(err)?'Ejecuta primero el SQL actualizado (falta la tabla de reportes de daño)':'Error: '+(err.message||err),true); }
+}
+
+// ── Orden de trabajo para el técnico ──
+function maqSigOT(d){
+  if(d && d.seq) return 'OT-'+String(d.seq).padStart(4,'0');
+  var mx=0; (MAQ.danos||[]).forEach(function(x){ var m=/OT-(\d+)/.exec(x.ot_numero||''); if(m) mx=Math.max(mx,parseInt(m[1],10)); });
+  return 'OT-'+String(mx+1).padStart(4,'0');
+}
+function maqOtAbrir(id){
+  var d=maqDanBuscar(id); if(!d) return; MAQ.otId=d.id;
+  modalClose('modal-maq-dano');
+  var tecs={}; (MAQ.danos||[]).forEach(function(x){ if(x.tecnico) tecs[x.tecnico]=x.tecnico_tel||''; });
+  document.getElementById('maq-ot-tecs').innerHTML=Object.keys(tecs).map(function(n){return '<option value="'+maqEsc(n)+'">';}).join('');
+  MAQ.tecTel=tecs;
+  document.getElementById('maq-ot-title').textContent='📄 Orden de trabajo — '+d.codigo+(d.ot_numero?' ('+d.ot_numero+')':' (nueva)');
+  document.getElementById('maq-ot-falla').textContent=maqDanNum(d)+' · '+(d.descripcion||'');
+  document.getElementById('maq-ot-tec').value=d.tecnico||''; document.getElementById('maq-ot-tel').value=d.tecnico_tel||'';
+  document.getElementById('maq-ot-prio').value=d.ot_prioridad||d.urgencia||'Media';
+  document.getElementById('maq-ot-lim').value=d.ot_limite?String(d.ot_limite).slice(0,10):'';
+  document.getElementById('maq-ot-trab').value=d.ot_trabajo||('Revisar y reparar: '+(d.descripcion||''));
+  document.getElementById('maq-ot-notas').value=d.ot_notas||'';
+  modalOpen('modal-maq-ot');
+}
+function maqOtTecChg(){ var n=maqVal('maq-ot-tec').trim(); if(MAQ.tecTel && MAQ.tecTel[n] && !maqVal('maq-ot-tel')) document.getElementById('maq-ot-tel').value=MAQ.tecTel[n]; }
+function maqMostrarDoc(html,win){
+  if(win){ win.document.open(); win.document.write(html); win.document.close(); return; }
+  var ov=document.getElementById('maq-doc-overlay'); if(ov) ov.remove();
+  ov=document.createElement('div'); ov.id='maq-doc-overlay';
+  ov.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;flex-direction:column;padding:14px';
+  ov.innerHTML='<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button type="button" style="padding:8px 18px;border:none;border-radius:8px;background:#e05263;color:#fff;font-weight:700;cursor:pointer" onclick="document.getElementById(\'maq-doc-overlay\').remove()">✕ Cerrar</button></div>';
+  var fr=document.createElement('iframe'); fr.style.cssText='flex:1;width:100%;border:none;border-radius:8px;background:#fff'; fr.srcdoc=html;
+  ov.appendChild(fr); document.body.appendChild(ov);
+}
+async function maqOtGuardar(verDoc){
+  // La ventana se abre en el mismo clic (antes de guardar) para que el navegador no la bloquee
+  var win=null; if(verDoc){ try{ win=window.open('','_blank'); if(win) win.document.write('<p style="font-family:Arial;padding:24px;color:#555">Preparando la orden de trabajo…</p>'); }catch(e){} }
+  var d=maqDanBuscar(MAQ.otId); if(!d){ if(win) win.close(); return; }
+  var tec=maqVal('maq-ot-tec').trim(), trab=maqVal('maq-ot-trab').trim();
+  if(!tec||!trab){ toast('Escribe el técnico y el trabajo a realizar',true); if(win) win.close(); return; }
+  var now=new Date().toISOString();
+  var upd={tecnico:tec,tecnico_tel:maqVal('maq-ot-tel').trim(),ot_prioridad:maqVal('maq-ot-prio'),ot_limite:maqVal('maq-ot-lim')||null,ot_trabajo:trab,ot_notas:maqVal('maq-ot-notas').trim()};
+  if(!d.ot_numero){ upd.ot_numero=maqSigOT(d); upd.ot_fecha=now; }
+  if(d.estado==='Reportado'||d.estado==='En revisión') upd.estado='Orden generada';
+  try{
+    var r=await _sb.from('maq_danos').update(upd).eq('id',d.id); if(r.error) throw r.error;
+    Object.assign(d,upd);
+    modalClose('modal-maq-ot'); toast('✅ Orden de trabajo '+d.ot_numero+' guardada');
+    if(verDoc){ var eq=MAQ.equipos.filter(function(x){return x.codigo===d.codigo;})[0]||{}; maqMostrarDoc(maqOtHtml(d,eq),win); }
+    await maqReload(false); maqAplicarAlertas();
+  }catch(err){ if(win) try{win.close();}catch(x){} toast(maqFaltanTablas(err)?'Ejecuta primero el SQL actualizado':'Error: '+(err.message||err),true); }
+}
+function maqOtVer(id){ // reimprimir una OT ya guardada
+  var d=maqDanBuscar(id); if(!d||!d.ot_numero){ toast('Esta orden aún no se ha generado',true); return; }
+  var eq=MAQ.equipos.filter(function(x){return x.codigo===d.codigo;})[0]||{}; var win=null; try{ win=window.open('','_blank'); }catch(e){}
+  maqMostrarDoc(maqOtHtml(d,eq),win);
+}
+function maqOtHtml(d,e){
+  var E=maqEsc, fd=function(x){ if(!x) return '—'; var t=new Date(x); return isNaN(t)?E(String(x).slice(0,10)):t.toLocaleDateString('es-EC'); };
+  var tel=String(d.tecnico_tel||'').replace(/\D/g,''); if(tel.length===10&&tel.charAt(0)==='0') tel='593'+tel.slice(1);
+  var msg='*ORDEN DE TRABAJO '+(d.ot_numero||'')+'*\n*Equipo:* '+d.codigo+' · '+(d.tipo||'')+(e.marca_modelo?' · '+e.marca_modelo:'')+'\n*Punto:* '+(d.cliente||'—')+'\n*Prioridad:* '+(d.ot_prioridad||d.urgencia||'Media')
+    +'\n*Falla reportada:* '+(d.descripcion||'')+'\n*Trabajo solicitado:* '+(d.ot_trabajo||'')+(d.ot_limite?'\n*Fecha límite:* '+fd(d.ot_limite):'')+(d.ot_notas?'\n*Indicaciones:* '+d.ot_notas:'')+'\n— CLEAN GROUP CONSORCIO';
+  var wa='https://wa.me/'+tel+'?text='+encodeURIComponent(msg);
+  var cel=function(t,v){ return '<div><small style="color:#555;font-size:9px;text-transform:uppercase">'+t+'</small><br><b>'+v+'</b></div>'; };
+  var linea='<div style="border-bottom:1px solid #999;height:26px"></div>';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+E(d.ot_numero||'OT')+'</title><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;padding:24px;color:#222;font-size:12px}@page{margin:12mm}@media print{.np{display:none!important}body{padding:0}}.box{border:1px solid #cbd5e0;border-radius:4px;padding:10px 14px;margin-bottom:12px}.box h4{font-size:10px;text-transform:uppercase;color:#0f1b2d;margin-bottom:6px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px}</style></head><body>'
+   +'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;border-bottom:2px solid #0f1b2d;padding-bottom:10px"><div><b style="font-size:16px;color:#0f1b2d">CLEAN GROUP CONSORCIO</b><div style="font-size:10px;color:#555;margin-top:3px">CIUDADELA ENTRE RIOS CALLE 1RA MZ W1 VILLA 26 · GUAYAQUIL</div><div style="font-size:10px;color:#555">RUC: 0992575220001 · Telf: 0997345932</div></div>'
+   +'<div style="text-align:right"><b style="font-size:15px;color:#0f1b2d">ORDEN DE TRABAJO</b><div style="font-size:18px;font-weight:700;color:#c0392b;margin-top:2px">'+E(d.ot_numero||'')+'</div></div></div>'
+   +'<div class="box"><div class="g">'+cel('Fecha de emisión',fd(d.ot_fecha||d.fecha_iso))+cel('Prioridad',E(d.ot_prioridad||d.urgencia||'Media'))+cel('Fecha límite',fd(d.ot_limite))+'</div></div>'
+   +'<div class="box"><h4>Técnico asignado</h4><div class="g">'+cel('Nombre / empresa',E(d.tecnico||'—'))+cel('Teléfono',E(d.tecnico_tel||'—'))+'</div></div>'
+   +'<div class="box"><h4>Equipo</h4><div class="g">'+cel('Código',E(d.codigo))+cel('Tipo',E(d.tipo||'—'))+cel('Marca / modelo',E(e.marca_modelo||'—'))+cel('Ubicación (punto)',E(d.cliente||e.cliente||'—'))+cel('Operativo del punto',E(e.operativo||'—'))+cel('Horas de uso',E(e.horas_actuales!=null?maqFmt(e.horas_actuales)+' h':'—'))+'</div></div>'
+   +'<div class="box"><h4>Falla reportada ('+E(maqDanNum(d))+')</h4><div style="font-size:12px;line-height:1.5">'+E(d.descripcion||'')+'</div><div style="font-size:10px;color:#777;margin-top:5px">Reportó: '+E(d.reportado_por||'—')+' · '+fd(d.fecha_iso)+'</div></div>'
+   +'<div class="box" style="border-color:#0f1b2d"><h4>Trabajo solicitado</h4><div style="font-size:13px;line-height:1.5;white-space:pre-wrap">'+E(d.ot_trabajo||'')+'</div>'+(d.ot_notas?'<div style="margin-top:8px;background:#fffbeb;border-left:3px solid #f5a623;padding:6px 10px;font-size:11px"><b>Indicaciones:</b> '+E(d.ot_notas)+'</div>':'')+'</div>'
+   +'<div class="box"><h4>A llenar por el técnico</h4><div style="font-size:10px;color:#555">Trabajo realizado</div>'+linea+linea+'<div style="font-size:10px;color:#555;margin-top:6px">Repuestos utilizados</div>'+linea+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px"><div><div style="font-size:10px;color:#555;margin-top:6px">Costo total ($)</div>'+linea+'</div><div><div style="font-size:10px;color:#555;margin-top:6px">Fecha de entrega</div>'+linea+'</div></div></div>'
+   +'<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px;margin-top:34px"><div style="border-top:1px solid #999;padding-top:6px;font-size:10px;color:#555;text-align:center">Técnico</div><div style="border-top:1px solid #999;padding-top:6px;font-size:10px;color:#555;text-align:center">Autorizado por (Clean Group)</div><div style="border-top:1px solid #999;padding-top:6px;font-size:10px;color:#555;text-align:center">Recibido conforme (operativo)</div></div>'
+   +'<div class="np" style="margin-top:22px;padding:14px;background:#f0faf4;border:1px solid #c8e6c9;border-radius:8px;text-align:center"><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button onclick="window.print()" style="padding:11px 22px;background:#0f1b2d;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer">Imprimir / Guardar PDF</button>'
+   +'<a href="'+E(wa)+'" target="_blank" style="padding:11px 22px;background:#25D366;color:#fff;border-radius:8px;font-size:14px;font-weight:700;text-decoration:none">Enviar al técnico por WhatsApp</a></div><p style="margin-top:8px;font-size:11px;color:#777">Para adjuntar el PDF: primero guárdalo y luego súbelo en el chat con el clip.</p></div></body></html>';
+}
+
+// ── Resolver ──
+function maqDanResolver(id){
+  var d=maqDanBuscar(id); if(!d) return; MAQ.rsId=d.id;
+  document.getElementById('maq-rs-title').textContent='✔ Reparación terminada — '+d.codigo;
+  document.getElementById('maq-rs-sol').value=d.solucion||''; document.getElementById('maq-rs-costo').value=d.costo||0;
+  document.getElementById('maq-rs-op').checked=true;
+  modalOpen('modal-maq-resuelto');
+}
+async function maqDanResolverGuardar(){
+  var d=maqDanBuscar(MAQ.rsId); if(!d) return;
+  var sol=maqVal('maq-rs-sol').trim(); if(!sol){ toast('Escribe qué se hizo para resolverlo',true); return; }
+  try{
+    var upd={estado:'Resuelto',solucion:sol,costo:maqNum(maqVal('maq-rs-costo')),fecha_resuelto:new Date().toISOString()};
+    var r=await _sb.from('maq_danos').update(upd).eq('id',d.id); if(r.error) throw r.error;
+    Object.assign(d,upd); var rest=false;
+    if(document.getElementById('maq-rs-op').checked) rest=await maqRestaurarSiLibre(d.codigo,d.id);
+    modalClose('modal-maq-resuelto');
+    toast('✅ Reporte resuelto'+(rest?' — '+d.codigo+' vuelve a Operativo':(document.getElementById('maq-rs-op').checked?' — el equipo sigue marcado porque tiene otros reportes abiertos o ya estaba operativo':'')));
+    await maqReload(false); maqAplicarAlertas();
+  }catch(err){ toast('Error: '+(err.message||err),true); }
+}
+
 // ═══════════ ALERTAS ═══════════
 function maqNotifBtn(){
   var b=document.getElementById('maq-notif-btn'); if(!b) return;
@@ -12285,10 +12559,11 @@ function maqAplicarAlertas(){
   var res=maqCalcular(), g=maqGestion();
   var venc=res.filter(function(r){return r.estado==='VENCIDO';});
   var prox=res.filter(function(r){return r.estado==='PRÓXIMO';});
-  var extra=g.sinRev.length, todo=venc.length+prox.length+extra;
+  var danNew=maqDanosAbiertos().filter(function(d){return d.estado==='Reportado';});
+  var extra=g.sinRev.length, todo=venc.length+prox.length+extra+danNew.length;
   var badge=document.getElementById('maq-nav-badge');
-  if(badge){ badge.textContent=todo; badge.style.display=todo?'inline-block':'none'; badge.style.background=venc.length?'var(--red)':'var(--amber)'; badge.style.color=venc.length?'#fff':'var(--navy)'; }
-  document.title=(venc.length?'('+venc.length+') ':'')+MAQ_TITLE_BASE;
+  if(badge){ badge.textContent=todo; badge.style.display=todo?'inline-block':'none'; badge.style.background=(venc.length||danNew.length)?'var(--red)':'var(--amber)'; badge.style.color=(venc.length||danNew.length)?'#fff':'var(--navy)'; }
+  document.title=((venc.length+danNew.length)?'('+(venc.length+danNew.length)+') ':'')+MAQ_TITLE_BASE;
 
   var keys=venc.map(function(r){return r.key;});
   var nuevos = MAQ_KNOWN===null ? keys : keys.filter(function(k){return MAQ_KNOWN.indexOf(k)<0;});
@@ -12296,6 +12571,13 @@ function maqAplicarAlertas(){
   var ids=g.sinRev.map(function(e){return e.id;});
   var nuevosEq = MAQ_KNOWN_EQ===null ? ids : ids.filter(function(k){return MAQ_KNOWN_EQ.indexOf(k)<0;});
   MAQ_KNOWN_EQ=ids;
+  var idsD=danNew.map(function(d){return d.id;});
+  var nuevosD = MAQ_KNOWN_DAN===null ? idsD : idsD.filter(function(k){return MAQ_KNOWN_DAN.indexOf(k)<0;});
+  MAQ_KNOWN_DAN=idsD;
+  if(nuevosD.length){ MAQ_DISMISSED=false;
+    var d0=danNew.filter(function(d){return nuevosD.indexOf(d.id)>=0;})[0];
+    maqNotif('🚨 Reporte de daño ('+nuevosD.length+')', d0.codigo+' · '+(d0.cliente||'')+': '+(d0.descripcion||'')+(d0.reportado_por?' (reportó '+d0.reportado_por+')':''));
+  }
   if(nuevos.length){ MAQ_DISMISSED=false;
     var primero=venc.filter(function(r){return nuevos.indexOf(r.key)>=0;})[0];
     maqNotif('🔧 Mantenimiento vencido ('+nuevos.length+')', primero.equipo.codigo+' · '+primero.tarea+(nuevos.length>1?' y '+(nuevos.length-1)+' más':''));
@@ -12307,13 +12589,14 @@ function maqAplicarAlertas(){
   var b=document.getElementById('maq-banner'); if(!b) return;
   var enPanel=document.getElementById('panel-maquinaria').classList.contains('active');
   if(todo && !MAQ_DISMISSED && !enPanel){
-    b.className=venc.length?'':'warn';
+    b.className=(venc.length||danNew.length)?'':'warn';
     var tit=[];
+    if(danNew.length) tit.push(danNew.length+' reporte'+(danNew.length>1?'s':'')+' de daño');
     if(venc.length) tit.push(venc.length+' vencido'+(venc.length>1?'s':''));
     if(prox.length) tit.push(prox.length+' próximo'+(prox.length>1?'s':''));
     if(extra) tit.push(extra+' máquina'+(extra>1?'s':'')+' nueva'+(extra>1?'s':''));
-    document.getElementById('maq-banner-t').textContent=(venc.length?'🔴 ':'🟠 ')+'Maquinaria: '+tit.join(' · ');
-    var lineas=venc.concat(prox).map(function(r){return r.equipo.codigo+' · '+r.tarea;})
+    document.getElementById('maq-banner-t').textContent=((venc.length||danNew.length)?'🔴 ':'🟠 ')+'Maquinaria: '+tit.join(' · ');
+    var lineas=danNew.map(function(d){return '🚨 '+d.codigo+' dañada: '+d.descripcion;}).concat(venc.concat(prox).map(function(r){return r.equipo.codigo+' · '+r.tarea;}))
       .concat(g.sinRev.map(function(e){return '🆕 '+e.codigo+' ('+e.tipo+')';})).slice(0,3).map(maqEsc);
     var mas=todo-lineas.length;
     document.getElementById('maq-banner-d').innerHTML=lineas.join('<br>')+(mas>0?'<br>y '+mas+' más…':'');
@@ -12321,7 +12604,7 @@ function maqAplicarAlertas(){
   } else b.style.display='none';
 }
 function maqBannerCerrar(){ MAQ_DISMISSED=true; document.getElementById('maq-banner').style.display='none'; }
-function maqBannerVer(){ document.getElementById('maq-banner').style.display='none'; nav('maquinaria'); }
+function maqBannerVer(){ document.getElementById('maq-banner').style.display='none'; nav('maquinaria'); var hayD=maqDanosAbiertos().some(function(d){return d.estado==='Reportado';}); if(hayD) setTimeout(function(){ maqTab('danos'); },80); }
 
 async function maqCheckAlerts(){
   try{
