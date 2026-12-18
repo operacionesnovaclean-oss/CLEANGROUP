@@ -329,7 +329,7 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
         </div>
       </div>
 
-      <div class="card" id="maq-add-card">
+      <div class="card" id="maq-add-card" style="display:none">
         <div class="card-title">➕ Agregar una máquina de mi punto</div>
         <div id="maq-add-count" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
         <button class="btn-add-item" id="maq-add-toggle" onclick="maqPoToggleAdd()" style="margin-top:0">➕ Registrar máquina (nueva o que ya tengo en mi punto)</button>
@@ -399,7 +399,7 @@ body{font-family:'Sora',sans-serif;background:var(--navy);color:var(--text);min-
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="maq-buscar-card" style="display:none">
         <div class="card-title">🔎 ¿Dónde está cada equipo?</div>
         <div class="fi"><label>Buscar (código, tipo, punto o persona)</label>
           <input id="maq-b-q" type="text" placeholder="Ej: sopladora" oninput="maqPoBuscar()"></div>
@@ -2320,7 +2320,12 @@ async function maqpCargar(){
   if(isMaster) MAQP.equipos=todos;
   else {
     var clis=(currentUser.clientes||[]).map(maqpNorm), nom=maqpNorm(currentUser.nombre);
-    MAQP.equipos=todos.filter(function(e){ return (nom && maqpNorm(e.operativo)===nom) || clis.indexOf(maqpNorm(e.cliente))>=0; });
+    // Una máquina se "activa" para el operativo solo cuando está en uno de SUS puntos (porque la recibió o la oficina la movió ahí).
+    // Si sale del punto (bodega, taller, otro punto) deja de aparecer: ya no se pueden reportar horas ni daños hasta que la reciba de nuevo.
+    MAQP.equipos=todos.filter(function(e){
+      var c=maqpNorm(e.cliente); if(!c) return false;
+      return clis.length ? clis.indexOf(c)>=0 : (nom && maqpNorm(e.operativo)===nom);
+    });
   }
   var p=await _sb.from('maq_plan').select('*'); if(p.error) throw p.error; MAQP.plan=p.data||[];
   var codes=MAQP.equipos.map(function(e){return e.codigo;});
@@ -2345,8 +2350,9 @@ async function maqPoInit(){
   document.getElementById('maq-detalle').style.display='none';
   msg.textContent='Cargando...';
   try{ await maqpCargar(); }catch(e){ sel.innerHTML=''; msg.textContent='No se pudo cargar: '+(e.message||e); return; }
+  var bc=document.getElementById('maq-buscar-card'); if(bc) bc.style.display=isMaster?'block':'none';   // el buscador general solo lo ve el administrador
   maqPoAddInit(); maqPoIngInit(); maqPoOutInit(); maqPoBuscar();
-  if(!MAQP.equipos.length){ sel.innerHTML='<option value="">—</option>'; msg.textContent='Aún no tienes máquinas registradas. Usa «Registrar máquina nueva» para agregar las de tu punto.'; return; }
+  if(!MAQP.equipos.length){ sel.innerHTML='<option value="">—</option>'; msg.textContent='No tienes máquinas activas en tu punto. Cuando te llegue una máquina, usa «Recibir una máquina en mi punto» y aquí se activará para reportar horas y daños.'; return; }
   msg.textContent='';
   var cur=MAQP.sel;
   sel.innerHTML='<option value="">— Elige una máquina —</option>'+MAQP.equipos.map(function(e){
@@ -2517,7 +2523,8 @@ function maqPoAddInit(){
     if(curC) sc.value=curC;
     sc.style.display='block'; tc.style.display='none';
   } else { sc.style.display='none'; tc.style.display='block'; }
-  if(!MAQP.equipos.length) document.getElementById('maq-add-form').style.display='block';
+  var ac=document.getElementById('maq-add-card'); if(ac) ac.style.display=isMaster?'block':'none';   // solo el administrador da de alta máquinas
+  if(!MAQP.equipos.length && isMaster) document.getElementById('maq-add-form').style.display='block';
   var cnt=document.getElementById('maq-add-count');
   if(cnt){
     var por={}; MAQP.equipos.forEach(function(e){ por[e.tipo]=(por[e.tipo]||0)+1; });
@@ -2703,6 +2710,7 @@ function maqPoIngInit(){
   var clis=(!isMaster && currentUser && currentUser.clientes) ? currentUser.clientes : [];
   var mine=clis.map(maqpNorm), libres=[], otros=[];
   MAQP.todos.forEach(function(e){
+    if(maqpEst(e)!=='Operativo') return;   // una máquina dañada o fuera de servicio no se recibe hasta que la oficina la deje Operativa
     if(!e.cliente) libres.push(e);
     else if(!isMaster && mine.indexOf(maqpNorm(e.cliente))>=0) return;   // ya está en un punto mío
     else otros.push(e);
